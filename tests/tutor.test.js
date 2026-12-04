@@ -148,3 +148,13 @@ test('canTry: 時計が戻った（now < failedAt）ら true', () => {
   assert.equal(T.canTry(1000, 999, 60000), true);
   assert.equal(T.canTry(1000, 0, 60000), true);
 });
+
+test('keepsCards: KEEP_CARDS にあるステージだけ true。表やステージ id が正しくなければ false', () => {
+  const t = { KEEP_CARDS: ['s-1'] };
+  assert.equal(T.keepsCards(t, 's-1'), true);
+  assert.equal(T.keepsCards(t, 's-2'), false);
+  assert.equal(T.keepsCards(t, 123), false);
+  assert.equal(T.keepsCards({}, 's-1'), false);
+  assert.equal(T.keepsCards({ KEEP_CARDS: 's-1' }, 's-1'), false);
+  assert.equal(T.keepsCards(null, 's-1'), false);
+});

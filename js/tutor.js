@@ -27,6 +27,12 @@
     return out;
   }
 
+  // 盤のあとに、解説カードも続けて出すステージか（盤が解説の一部だけに当たるもの。table.KEEP_CARDS）
+  function keepsCards(table, stageId) {
+    if (!isObject(table) || !Array.isArray(table.KEEP_CARDS) || typeof stageId !== 'string') return false;
+    return table.KEEP_CARDS.indexOf(stageId) !== -1;
+  }
+
   // http(s) の正しい URL だけを URL にする。ほかは null
   function parseBase(baseUrl) {
     if (typeof baseUrl !== 'string') return null;
@@ -76,7 +82,7 @@
     return now - failedAt >= retryAfterMs;
   }
 
-  const api = { boardsFor, boardUrl, originOf, parseMessage, frameHeight, canTry };
+  const api = { boardsFor, keepsCards, boardUrl, originOf, parseMessage, frameHeight, canTry };
 
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.RikaQuest = Object.assign(root.RikaQuest || {}, { tutor: api });

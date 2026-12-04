@@ -61,3 +61,9 @@ test('BOARDS のすべての盤が、少なくとも 1 つのステージで使�
   const used = new Set(stageIds.flatMap((id) => table.STAGES[id]));
   boardIds.forEach((id) => assert.ok(used.has(id), '盤 ' + id + ' がどのステージにも使われていない'));
 });
+
+test('KEEP_CARDS は、STAGES にあるステージ id だけの、重複のない配列', () => {
+  assert.ok(Array.isArray(table.KEEP_CARDS));
+  assert.equal(new Set(table.KEEP_CARDS).size, table.KEEP_CARDS.length, '重複がある');
+  table.KEEP_CARDS.forEach(id => assert.ok(has(table.STAGES, id), id + ' が STAGES にない'));
+});

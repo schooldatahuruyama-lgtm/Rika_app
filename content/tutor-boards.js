@@ -1,6 +1,7 @@
 // ひかりボード（別のアプリ）の盤と、理科クエストのステージの対応表。
 // ここに書いたステージは、解説カードの代わりに、ひかりボードの盤（先生が描きながら説明する）を出す。
 // 書いていないステージと、盤を開けなかったときは、今までどおり解説カードを出す。
+// KEEP_CARDS に書いたステージは、盤のあとに解説カードも続けて出す。
 // 盤を足すとき: BOARDS に盤の id と名前を足し、STAGES に「ステージの id: [盤の id, ...]」を足す。
 // 盤の id は、ひかりボードの ?board= に渡す値（ひかりボードの README の「直接開く指定」）。
 // 盤の内容がステージの解説の主な内容に当たるものだけを書く（tests/tutor-boards.test.js が id を確かめる）。
@@ -293,7 +294,31 @@
     'nature-dr1': ['eco-pyramid', 'eco-carbon'],
   };
 
-  const api = { BOARDS, STAGES };
+  // 盤のあとに、解説カードも続けて出すステージ。
+  // 盤が、ステージの解説の一部だけに当たるもの（ステージの題と盤の名前を見比べて決めた）。
+  // ここにないステージは、盤だけを出す（解説カードは「文の解説を読む」で読める）。
+  // ひかりボードに盤が足りて、盤だけで解説が足りるようになったら、ここから外す。
+  const KEEP_CARDS = [
+    'light-mp1', 'light-dr1', 'light-kq1',
+    'sound-2', 'sound-kq1', 'sound-dr1',
+    'force-mp1', 'force-4', 'force-dr2',
+    'plants-dr1', 'plants-2', 'plants-4',
+    'substance-kq1', 'solution-kq1',
+    'volcano-mp1', 'volcano-kq1', 'volcano-dr2', 'volcano-kq2',
+    'strata-1', 'strata-mp1',
+    'chem-1', 'chemical-change-mp1', 'chemical-change-dr1', 'chem-3', 'chemical-change-dr3',
+    'chemical-change-mp8', 'chemical-change-dr5', 'chemical-change-kq3',
+    'body-2', 'body-mp3', 'body-dr2', 'body-4', 'body-dr5',
+    'elec-1', 'elec-4', 'electricity-dr5', 'electricity-kq2', 'electricity-kq3',
+    'weather-1', 'weather-dr2', 'weather-kq1', 'weather-3', 'weather-kq2',
+    'motion-1', 'motion-mp3', 'motion-dr4', 'motion-3', 'motion-dr2',
+    'ion-1', 'ion-dr1', 'ion-mp7',
+    'heredity-dr3', 'heredity-dr5',
+    'space-1', 'space-2', 'space-mp3', 'space-dr3',
+    'nature-dr1',
+  ];
+
+  const api = { BOARDS, STAGES, KEEP_CARDS };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.RikaQuest = Object.assign(root.RikaQuest || {}, { tutorBoards: api });
 })(typeof globalThis !== 'undefined' ? globalThis : this);

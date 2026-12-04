@@ -2445,8 +2445,11 @@ svg.scene .scene-label {
   min-width: 0;
 }
 
-.tutor-card h3 {
-  margin: 0 0 8px;
+/* ready が来るまでは枠を見せない */
+.tutor-frame.is-loading .tutor-iframe {
+  height: 0 !important;
+  border: 0;
+  visibility: hidden;
 }
 
 @media (max-width: 480px) {
