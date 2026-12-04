@@ -4,7 +4,7 @@
 //         node tools/ruby-missing.js --split … 2 字以上の漢字の並びが辞書の 2 語以上に分かれて読まれたものも出す（誤読の確認用）
 //         node tools/ruby-missing.js --single … 辞書の 1 字の語として読まれた所を、前 2 字・後ろ 2 字つきで語ごとに出す
 //                                              （「行う」が い と読まれる、のような 1 字の語の誤読の確認用）
-// 調べる文字: content/*.js（curriculum.js・readings.js を除く）、js/ui-screens.js・js/ui-problems.js・js/app.js の
+// 調べる文字: content/*.js（curriculum.js・readings.js・tutor-boards.js を除く）、js/ui-screens.js・js/ui-problems.js・js/app.js の
 // 文字列リテラル（コメントは除く）、js/mascot.js・js/anim.js・js/storage.js・js/units.js・content/curriculum.js の文字列リテラル、
 // index.html の文字。
 // 教材を足したら、これを実行して出てきた語を content/readings.js の WORDS に足す（0 件になるまで）。
@@ -25,7 +25,7 @@ const HIRA = /[ぁ-ゟ]/;
 // 調べる教材ファイル（content/ の相対パス）
 function contentFiles() {
   return fs.readdirSync(path.join(ROOT, 'content'))
-    .filter((f) => f.endsWith('.js') && f !== 'curriculum.js' && f !== 'readings.js')
+    .filter((f) => f.endsWith('.js') && f !== 'curriculum.js' && f !== 'readings.js' && f !== 'tutor-boards.js')
     .sort()
     .map((f) => 'content/' + f);
 }

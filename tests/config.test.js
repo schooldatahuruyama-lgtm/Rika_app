@@ -35,3 +35,17 @@ test('末尾に / やパスの付いた URL も、normalizeUrl で組みこみ�
   assert.equal(liveDb.normalizeUrl(c.live.dbUrl + '/rooms.json'), builtin);
   assert.equal(liveDb.normalizeUrl(c.live.dbUrl.toUpperCase().replace('HTTPS://', 'https://')), builtin);
 });
+
+test('ひかりボードの設定は、https の URL・正の時間・高さ（min ≦ default ≦ max）を持つ', () => {
+  const c = require('../js/config.js').tutor;
+  const tutor = require('../js/tutor.js');
+  assert.equal(typeof c.url, 'string');
+  assert.ok(c.url.startsWith('https://'));
+  assert.equal(tutor.originOf(c.url), new URL(c.url).origin);
+  assert.equal(tutor.boardUrl(c.url, 'reflect'), c.url + '?board=reflect&embed=1');
+  ['readyTimeoutMs', 'retryAfterMs', 'minHeightPx', 'maxHeightPx', 'defaultHeightPx'].forEach((key) => {
+    assert.equal(typeof c[key], 'number');
+    assert.ok(Number.isFinite(c[key]) && c[key] > 0);
+  });
+  assert.ok(c.minHeightPx <= c.defaultHeightPx && c.defaultHeightPx <= c.maxHeightPx);
+});

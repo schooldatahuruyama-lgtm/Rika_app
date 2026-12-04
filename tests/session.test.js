@@ -520,3 +520,72 @@ test('同じ種類の類題が尽きたら、残っている別の種類の類�
   step(false); assert.equal(cur().problem.id, 'p-a1-r2'); step(true);
   step(false); assert.equal(cur().problem.id, 'p-a1-t2'); assert.equal(cur().phase, 'retry');
 });
+
+// ---- skipLessonBlock（解説の場所に盤を出したとき、解説カードの列を飛ばす） ----
+
+test('skipLessonBlock: 解説の 1 枚目で呼ぶと列の次の step に進み、lessonRead が 1 回だけ出る。元の session は変えない', () => {
+  const s0 = stageSession('s-a1', 'lesson');
+  const before = JSON.stringify(s0);
+  const r = S.skipLessonBlock(s0, reg, config);
+  assert.equal(JSON.stringify(s0), before);
+  assert.deepEqual(r.events, [{ kind: 'lessonRead', lessonStageId: 's-a1' }]);
+  assert.equal(r.session.lessonRead, true);
+  assert.equal(r.session.index, 2);
+  const v = S.current(r.session, reg);
+  assert.equal(v.kind, 'problem'); assert.equal(v.problem.id, 'p-a1-w'); assert.equal(v.phase, 'warmup');
+});
+
+test('skipLessonBlock: 列の途中（2 枚目）で呼んでも同じ', () => {
+  const d = drive(stageSession('s-a1', 'lesson'));
+  assert.deepEqual(d.next().events, []);
+  assert.equal(d.view().card.id, 'card-a1-2');
+  const r = S.skipLessonBlock(d.s, reg, config);
+  assert.deepEqual(r.events, [{ kind: 'lessonRead', lessonStageId: 's-a1' }]);
+  assert.equal(r.session.lessonRead, true);
+  assert.equal(S.current(r.session, reg).problem.id, 'p-a1-w');
+});
+
+test('skipLessonBlock: 問題の step では next と同じ（進まない）。pending があるときも next と同じ', () => {
+  const d = drive(stageSession('s-a1'));
+  const r = S.skipLessonBlock(d.s, reg, config);
+  assert.equal(r.session, d.s);
+  assert.deepEqual(r.events, []);
+  d.ans(true);
+  assert.ok(d.s.pending);
+  const a = S.skipLessonBlock(d.s, reg, config);
+  const b = S.next(d.s, reg, config);
+  assert.deepEqual(a, b);
+  assert.equal(a.session.pending, null);
+  assert.equal(a.session.index, d.s.index + 1);
+});
+
+test('skipLessonBlock: 終わったあとは next と同じ（変えない）', () => {
+  const d = play(stageSession('s-a1'), { main: [true, true, true, true] });
+  assert.equal(d.s.ended, 'completed');
+  const r = S.skipLessonBlock(d.s, reg, config);
+  assert.equal(r.session, d.s);
+  assert.deepEqual(r.events, []);
+});
+
+test('skipLessonBlock: 学び直しで入った解説（emitRead が false の列）では lessonRead が出ない', () => {
+  const d = drive(stageSession('s-a1'));
+  d.step(false); d.step(false);
+  assert.equal(d.view().kind, 'lesson'); assert.equal(d.view().index, 0);
+  const r = S.skipLessonBlock(d.s, reg, config);
+  assert.deepEqual(r.events, []);
+  assert.equal(r.session.lessonRead, false);
+  const v = S.current(r.session, reg);
+  assert.equal(v.problem.id, 'p-a1-2'); assert.equal(v.phase, 'main');
+});
+
+test('skipLessonBlock: 基礎概念の解説（emitRead が true・別のステージ）は lessonRead が 1 回出て、session.lessonRead は false のまま', () => {
+  const d = drive(stageSession('s-a2'));
+  d.step(false); d.step(false); d.choose('accept');
+  d.step(false); d.step(true);
+  assert.equal(d.view().kind, 'lesson'); assert.equal(d.view().card.id, 'card-a1-1');
+  const r = S.skipLessonBlock(d.s, reg, config);
+  assert.deepEqual(r.events, [{ kind: 'lessonRead', lessonStageId: 's-a1' }]);
+  assert.equal(r.session.lessonRead, false);
+  const v = S.current(r.session, reg);
+  assert.equal(v.kind, 'problem'); assert.equal(v.phase, 'check');
+});

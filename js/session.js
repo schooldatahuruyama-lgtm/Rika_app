@@ -149,6 +149,17 @@
     return { session: s, events };
   }
 
+  // 解説カードの列を、残りのカードを飛ばして読み終える（解説の場所に、ひかりボードの盤を出したとき）。
+  // 列の最後のカードで next を押したのと同じ（emitRead が真なら lessonRead が 1 回だけ出る）。
+  // 解説カードの step でないとき・フィードバックの表示中・終わったあとは next と同じ
+  function skipLessonBlock(session, reg, config) {
+    const step = session.queue[session.index];
+    if (session.pending || session.ended || !step || step.kind !== 'lesson') return next(session, reg, config);
+    const s = copy(session);
+    s.index = lessonBlock(s.queue, s.index).end;
+    return next(s, reg, config);
+  }
+
   // ---- 確認問題を選ぶ ----
 
   // basic の確認問題から n 問。この回でまだ出していないものを優先し、その中でも
@@ -314,7 +325,7 @@
     return { mainCount, firstTryCount, stars, improvedConcepts, suggestedConcept: session.suggestedConcept || null, ended: session.ended };
   }
 
-  const api = { startStage, startReview, current, next, answer, choose, summary };
+  const api = { startStage, startReview, current, next, skipLessonBlock, answer, choose, summary };
 
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.RikaQuest = Object.assign(root.RikaQuest || {}, { session: api });

@@ -36,6 +36,7 @@
 //   app.offline               … オフライン教材の状態 { state: 'ready'|'pending'|'failed'|'unsupported-file'|'unsupported-insecure', version, at }（app.state.offline と同じ値）
 //                               書きかえると document に 'rika-quest:offline' を送る（設定画面が表示を更新する）
 //   学習の進行: app.startSession(params) / app.renderSession() / app.answer(value) / app.next() /
+//               app.skipLesson()（解説の場所に出した盤を見終えた。解説カードの列を飛ばす）/
 //               app.choose('accept'|'later') / app.stopSession()。出来事はそのつど record.applyEvents で記録に入れ、
 //               ステージの学習なら record.setResume で再開位置も保存する。終わったら finishStage / markReviewDone
 // 画面を足すとき: index.html に <section id="screen-<name>" class="screen" hidden> を置き、
@@ -827,6 +828,15 @@
     renderAfterCommit();
   }
 
+  // 解説の場所に出した盤（ひかりボード）を見終えた: 解説カードの列を最後まで読んだのと同じに進める
+  function sessionSkipLesson() {
+    const s = state.session;
+    if (!s) { go('home'); return; }
+    const r = RQ.session.skipLessonBlock(s, state.reg, state.config);
+    if (r.session !== s || r.events.length > 0) commitSession(r.session, r.events);
+    renderAfterCommit();
+  }
+
   // choose も stageClear を返すことがあるので、events は必ず記録に入れる
   function sessionChoose(choice) {
     const s = state.session;
@@ -1590,6 +1600,7 @@
     renderSession,
     answer: sessionAnswer,
     next: sessionNext,
+    skipLesson: sessionSkipLesson,
     choose: sessionChoose,
     stopSession,
     get record() { return currentRecord(); },

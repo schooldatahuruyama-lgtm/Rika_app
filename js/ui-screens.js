@@ -737,7 +737,11 @@
     buttons.append(el('button', {
       type: 'button', class: 'btn btn-big' + (st.resume ? '' : ' btn-primary'),
       onclick: () => ctx.go('lesson', { stageId: stage.id, mode: 'lesson' }),
-    }, [el('span', { text: '解説から学ぶ' }), el('span', { class: 'btn-sub', text: '解説カードを読んでから問題へ' })]));
+    }, [el('span', { text: '解説から学ぶ' }), el('span', {
+      class: 'btn-sub',
+      // そのステージに盤（ひかりボード）があるときは、先生の説明が出る
+      text: tutorBoardsFor(ctx, stage.id).length > 0 ? '先生の説明を見てから問題へ' : '解説カードを読んでから問題へ',
+    })]));
     buttons.append(el('button', {
       type: 'button', class: 'btn btn-big',
       onclick: () => ctx.go('problem', { stageId: stage.id, mode: 'problem' }),
@@ -1154,28 +1158,156 @@
     return concept ? concept.lessonStageId : session.stageId;
   }
 
+  // ---- 先生の説明（ひかりボードの盤。js/tutor.js・content/tutor-boards.js） ----
+
+  const TUTOR_FAIL_TEXT = '先生の説明を開けなかったので、文の解説を出しています。';
+  let tutorFailedAt = null;            // 盤を開けなかった時刻（しばらくは盤を試さず解説カードを出す）
+  const tutorTextStages = new Set();   // 「文の解説を読む」を押したステージ（セッションの startedAt + ':' + ステージの id）
+
+  function tutorTextKey(ctx, stageId) {
+    const session = ctx.state && ctx.state.session;
+    return (session ? session.startedAt : '') + ':' + stageId;
+  }
+
+  // そのステージで解説の場所に出す盤 → [{ id, title }]。出さないときは []
+  function tutorBoardsFor(ctx, stageId) {
+    const conf = ctx.config && ctx.config.tutor;
+    if (!RQ.tutor || !RQ.tutorBoards || !conf) return [];
+    if (!RQ.tutor.canTry(tutorFailedAt, Date.now(), conf.retryAfterMs)) return [];
+    if (ctx.state && ctx.state.session && tutorTextStages.has(tutorTextKey(ctx, stageId))) return [];
+    return RQ.tutor.boardsFor(RQ.tutorBoards, stageId);
+  }
+
+  function tutorFailNote() {
+    return el('p', { class: 'muted', role: 'status', text: TUTOR_FAIL_TEXT });
+  }
+
+  // 盤の枠（iframe）→ { element, destroy }。盤から ready が来なければ onFail() を 1 回だけ呼ぶ
+  function tutorFrame(ctx, board, onFail) {
+    const conf = ctx.config.tutor;
+    const origin = RQ.tutor.originOf(conf.url);
+    const src = RQ.tutor.boardUrl(conf.url, board.id);
+    const loading = el('p', { class: 'muted', role: 'status', text: '先生の説明を準備しています…' });
+    const iframe = el('iframe', { class: 'tutor-iframe', title: '先生の説明: ' + board.title, allow: 'autoplay' });
+    const element = el('div', { class: 'tutor-frame' }, [loading, iframe]);
+    let timer = null;
+    let done = false;     // destroy 済み
+    let failed = false;
+
+    function setHeight(height) {
+      iframe.style.height = RQ.tutor.frameHeight(height, conf) + 'px';
+    }
+
+    function stopTimer() {
+      if (timer !== null) { clearTimeout(timer); timer = null; }
+    }
+
+    // リスナーとタイマーを外し、iframe を取りのぞく（声が鳴り続けないように）。何回呼んでもよい
+    function destroy() {
+      if (done) return;
+      done = true;
+      window.removeEventListener('message', onMessage);
+      stopTimer();
+      iframe.remove();
+    }
+
+    function fail() {
+      if (failed || done) return;
+      failed = true;
+      tutorFailedAt = Date.now();
+      destroy();
+      onFail();
+    }
+
+    // origin と、送ってきた窓（この iframe）の両方を確かめる
+    function onMessage(event) {
+      if (event.source !== iframe.contentWindow) return;
+      const msg = RQ.tutor.parseMessage(event.data, event.origin, origin);
+      if (!msg) return;
+      if (msg.type === 'error') { fail(); return; }
+      if (msg.type === 'ready') {
+        if (msg.board !== board.id) return;
+        loading.remove();
+        stopTimer();
+      }
+      setHeight(msg.height);
+    }
+
+    setHeight(null);
+    if (!src) {
+      // URL を作れない（設定がおかしい）: 呼び出し側が枠を置いたあとで知らせる
+      timer = setTimeout(() => { timer = null; fail(); }, 0);
+      return { element, destroy };
+    }
+    window.addEventListener('message', onMessage);
+    timer = setTimeout(() => { timer = null; fail(); }, conf.readyTimeoutMs);
+    iframe.src = src;
+    return { element, destroy };
+  }
+
+  // 解説のモーダルに出している盤（閉じるときに止める）
+  let dialogTutorFrame = null;
+
+  function stopDialogTutor() {
+    if (dialogTutorFrame) { dialogTutorFrame.destroy(); dialogTutorFrame = null; }
+    const dialog = document.getElementById('lesson-dialog');
+    if (dialog) dialog.classList.remove('has-tutor');
+  }
+
   // 解説のモーダル（進行は変えない。lessonRead も出さない）
   function openLessonDialog(ctx, stageId) {
     const stage = stageId ? ctx.reg.stage(stageId) : null;
     const dialog = document.getElementById('lesson-dialog');
     if (!dialog || !stage) return;
+    stopDialogTutor();
     document.getElementById('lesson-dialog-title').textContent = '解説: ' + stage.title;
     const body = document.getElementById('lesson-dialog-body');
-    body.replaceChildren();
-    (stage.lessons || []).forEach((c, i) => {
-      body.append(card([
-        el('p', { class: 'muted', text: (i + 1) + ' / ' + stage.lessons.length }),
-      ].concat(lessonCardBody(c)), 'lesson-card'));
-    });
-    body.scrollTop = 0;
-    // 閉じたら中身を外す（動く図のループを止める。「閉じる」ボタン・Esc のどちらで閉じても close が来る）
-    dialog.onclose = () => body.replaceChildren();
+
+    // 解説カードの並び（failed: 盤を開けなかった知らせを上に出す）
+    function showCards(failed) {
+      stopDialogTutor();
+      body.replaceChildren();
+      if (failed) body.append(tutorFailNote());
+      (stage.lessons || []).forEach((c, i) => {
+        body.append(card([
+          el('p', { class: 'muted', text: (i + 1) + ' / ' + stage.lessons.length }),
+        ].concat(lessonCardBody(c)), 'lesson-card'));
+      });
+      body.scrollTop = 0;
+    }
+
+    // 盤（盤が 2 つ以上なら切りかえのボタンを並べ、選んだ 1 つだけを出す）
+    function showBoard(boards, index) {
+      stopDialogTutor();
+      body.replaceChildren();
+      dialog.classList.add('has-tutor');
+      if (boards.length > 1) {
+        body.append(el('div', { class: 'tutor-tabs' }, boards.map((b, i) => button(b.title, () => showBoard(boards, i), '', {
+          'aria-pressed': i === index ? 'true' : 'false',
+        }))));
+      }
+      const frame = tutorFrame(ctx, boards[index], () => {
+        if (dialogTutorFrame === frame) showCards(true);
+      });
+      dialogTutorFrame = frame;
+      body.append(frame.element);
+      // ここでは覚えず、その場だけ切りかえる（次に開くとまた盤が出る）
+      body.append(button('文の解説を読む', () => showCards(false), 'btn-quiet'));
+      body.scrollTop = 0;
+    }
+
+    const boards = tutorBoardsFor(ctx, stage.id);
+    if (boards.length > 0) showBoard(boards, 0);
+    else showCards(false);
+    // 閉じたら中身を外す（動く図のループと盤の声を止める。「閉じる」ボタン・Esc のどちらで閉じても close が来る）
+    dialog.onclose = () => { stopDialogTutor(); body.replaceChildren(); };
     if (typeof dialog.showModal === 'function') dialog.showModal();
     else dialog.setAttribute('open', '');
     document.getElementById('lesson-dialog-close').focus();
   }
 
   function closeLessonDialog() {
+    stopDialogTutor();
     const dialog = document.getElementById('lesson-dialog');
     if (!dialog) return;
     if (typeof dialog.close === 'function' && dialog.open) dialog.close();
@@ -1192,20 +1324,78 @@
     const step = sessionStep(session);
     const lessonStageId = step && step.lessonStageId;
     const isOwn = lessonStageId === session.stageId;
-    section.append(learnBar(ctx, (isOwn ? '解説: ' : '学び直し: ') + stageTitleOf(ctx, lessonStageId)));
+    const title = (isOwn ? '解説: ' : '学び直し: ') + stageTitleOf(ctx, lessonStageId);
+    let frame = null;   // 出している盤
 
-    const after = session.queue[session.index + 1];
-    const isLast = view.index === view.total - 1;
-    const nextLabel = isLast && after && after.kind === 'warmup' ? '予想してみよう' : '次へ';
-    const nextBtn = button(nextLabel, () => ctx.app.next(), 'btn-primary btn-block');
+    function stopFrame() {
+      if (frame) { frame.destroy(); frame = null; }
+    }
 
-    section.append(card([
-      el('p', { class: 'card-count', text: (view.index + 1) + ' / ' + view.total }),
-    ].concat(lessonCardBody(view.card)), 'lesson-card'));
-    section.append(nextBtn);
-    nextBtn.focus({ preventScroll: true });
-    // 別の画面へ移るとき、隠れた画面に動く図が残って動き続けないよう、中身を外す
-    return () => section.replaceChildren();
+    // 解説カードで描く（failed: 盤を開けなかった知らせをカードの上に出す）
+    function showCard(failed) {
+      stopFrame();
+      section.replaceChildren();
+      section.append(learnBar(ctx, title));
+
+      const after = session.queue[session.index + 1];
+      const isLast = view.index === view.total - 1;
+      const nextLabel = isLast && after && after.kind === 'warmup' ? '予想してみよう' : '次へ';
+      const nextBtn = button(nextLabel, () => ctx.app.next(), 'btn-primary btn-block');
+
+      if (failed) section.append(tutorFailNote());
+      section.append(card([
+        el('p', { class: 'card-count', text: (view.index + 1) + ' / ' + view.total }),
+      ].concat(lessonCardBody(view.card)), 'lesson-card'));
+      section.append(nextBtn);
+      nextBtn.focus({ preventScroll: true });
+    }
+
+    // 解説カードの列（同じステージ・同じ emitRead の lesson が続くあいだ）の次の step
+    function afterBlock() {
+      let i = session.index;
+      const same = (s) => s && s.kind === 'lesson' && s.lessonStageId === step.lessonStageId && s.emitRead === step.emitRead;
+      while (same(session.queue[i + 1])) i++;
+      return session.queue[i + 1];
+    }
+
+    // 盤で描く（解説カードの列の代わり。最後の盤の主ボタンで、列を読み終えたのと同じに進む）
+    function showBoard(boards, index) {
+      stopFrame();
+      section.replaceChildren();
+      section.append(learnBar(ctx, title));
+
+      const board = boards[index];
+      const isLast = index === boards.length - 1;
+      const after = afterBlock();
+      const nextLabel = !isLast ? '次の説明へ' : after && after.kind === 'warmup' ? '予想してみよう' : '次へ';
+      const nextBtn = button(nextLabel, () => {
+        if (isLast) ctx.app.skipLesson();
+        else showBoard(boards, index + 1);
+      }, 'btn-primary btn-block');
+
+      const mine = tutorFrame(ctx, board, () => {
+        if (frame === mine) showCard(true);
+      });
+      frame = mine;
+      section.append(card([
+        boards.length > 1 ? el('p', { class: 'card-count', text: (index + 1) + ' / ' + boards.length }) : null,
+        el('h3', { text: board.title }),
+        mine.element,
+      ], 'lesson-card tutor-card'));
+      section.append(nextBtn);
+      section.append(button('文の解説を読む', () => {
+        // この学習のあいだ、このステージは解説カードで出す
+        tutorTextStages.add(tutorTextKey(ctx, lessonStageId));
+        showCard(false);
+      }, 'btn-quiet'));
+      nextBtn.focus({ preventScroll: true });
+    }
+
+    const boards = lessonStageId ? tutorBoardsFor(ctx, lessonStageId) : [];
+    if (boards.length > 0) showBoard(boards, 0);
+    else showCard(false);
+    // 別の画面へ移るとき、隠れた画面に動く図や盤が残って動き続けないよう、中身を外す
+    return () => { stopFrame(); section.replaceChildren(); };
   }
 
   // ---- 問題とフィードバック ----

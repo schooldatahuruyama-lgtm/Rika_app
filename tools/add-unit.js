@@ -25,7 +25,7 @@ const rubyTool = require('./ruby-missing.js');   // require したときは関�
 const ROOT = path.join(__dirname, '..');
 const FIELDS = ['物理', '化学', '生物', '地学'];
 const MASCOTS = ['A', 'B', 'C', 'D', 'E', 'F'];
-const NOT_UNITS = ['curriculum', 'readings'];   // content/ のうち単元でないファイル
+const NOT_UNITS = ['curriculum', 'readings', 'tutor-boards'];   // content/ のうち単元でないファイル
 const ID_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const USAGE = '使い方: node tools/add-unit.js <file> [--grade 1|2|3] [--field 物理|化学|生物|地学] [--mascot A-F] [--force] [--dry-run] [--no-test]';
 

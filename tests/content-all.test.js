@@ -17,8 +17,8 @@ const FIGURE_TYPES = ['figure-choice', 'ray-draw', 'drag'];
 const IMAGE_SRC_RE = /^assets\/[A-Za-z0-9_./-]+\.(png|jpe?g|webp|svg)$/;
 const BOOK_NAMES = /東京書籍|啓林館|大日本図書|教育出版|学校図書|学図|東書|啓林/;
 
-// 単元でないファイル: curriculum.js（単元一覧）、readings.js（ふりがなの辞書）
-const NOT_UNITS = ['curriculum.js', 'readings.js'];
+// 単元でないファイル: curriculum.js（単元一覧）、readings.js（ふりがなの辞書）、tutor-boards.js（ひかりボードの盤の対応表）
+const NOT_UNITS = ['curriculum.js', 'readings.js', 'tutor-boards.js'];
 const files = fs.readdirSync(CONTENT_DIR).filter(f => f.endsWith('.js') && !NOT_UNITS.includes(f)).sort();
 const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const swJs = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
