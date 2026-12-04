@@ -1379,7 +1379,7 @@
       frame = mine;
       section.append(card([
         boards.length > 1 ? el('p', { class: 'card-count', text: (index + 1) + ' / ' + boards.length }) : null,
-        el('h3', { text: board.title }),
+        // 盤の名前は、盤（ひかりボード）の上の帯に出るので、ここには出さない
         mine.element,
       ], 'lesson-card tutor-card'));
       section.append(nextBtn);
