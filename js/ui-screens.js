@@ -1162,6 +1162,7 @@
 
   const TUTOR_FAIL_TEXT = '先生の説明を開けなかったので、文の解説を出しています。';
   let tutorFailedAt = null;            // 盤を開けなかった時刻（しばらくは盤を試さず解説カードを出す）
+  const tutorSeenStages = new Set();   // 盤を見終えて、続きの解説カードへ進んだステージ（KEEP_CARDS。解説カードの画面だけが見る）
   const tutorTextStages = new Set();   // 「文の解説を読む」を押したステージ（セッションの startedAt + ':' + ステージの id）
 
   function tutorTextKey(ctx, stageId) {
@@ -1304,7 +1305,9 @@
       // ここでは覚えず、その場だけ切りかえる（次に開くとまた盤が出る）
       body.append(button('文の解説を読む', () => showCards(false), 'btn-quiet'));
       body.scrollTop = 0;
-      focusClose();
+      const pressed = body.querySelector('.tutor-tabs [aria-pressed="true"]');
+      if (pressed && dialog.open) pressed.focus();
+      else focusClose();
     }
 
     const boards = tutorBoardsFor(ctx, stage.id);
@@ -1375,6 +1378,12 @@
       showCard(false);
     }
 
+    // 盤を見終えて、続きの解説カードへ（KEEP_CARDS）。この画面だけが覚える（問題中の「解説を見る」には盤を出す）
+    function continueToCards() {
+      tutorSeenStages.add(tutorTextKey(ctx, lessonStageId));
+      showCard(false);
+    }
+
     // 盤で描く（解説カードの列の代わり。最後の盤の主ボタンで、列を読み終えたのと同じに進む）
     function showBoard(boards, index) {
       stopFrame();
@@ -1389,7 +1398,7 @@
       const nextLabel = !isLast ? '次の説明へ' : keep ? '文の解説へ' : after && after.kind === 'warmup' ? '予想してみよう' : '次へ';
       const nextBtn = button(nextLabel, () => {
         if (!isLast) showBoard(boards, index + 1);
-        else if (keep) readText();
+        else if (keep) continueToCards();
         else ctx.app.skipLesson();
       }, 'btn-primary btn-block');
 
@@ -1407,7 +1416,8 @@
       nextBtn.focus({ preventScroll: true });
     }
 
-    const boards = lessonStageId ? tutorBoardsFor(ctx, lessonStageId) : [];
+    const seen = lessonStageId && tutorSeenStages.has(tutorTextKey(ctx, lessonStageId));
+    const boards = lessonStageId && !seen ? tutorBoardsFor(ctx, lessonStageId) : [];
     if (boards.length > 0) showBoard(boards, 0);
     else showCard(false);
     // 別の画面へ移るとき、隠れた画面に動く図や盤が残って動き続けないよう、中身を外す
