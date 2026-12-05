@@ -2411,6 +2411,53 @@ svg.scene .scene-label {
   margin-top: 16px;
 }
 
+/* 先生の説明（ひかりボードの盤を iframe で出す。高さは js/ui-screens.js が style.height で当てる） */
+.tutor-frame {
+  width: 100%;
+}
+
+.tutor-iframe {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+
+.tutor-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tutor-tabs .btn[aria-pressed="true"] {
+  background: var(--blue-soft);
+}
+
+/* 盤を出しているあいだだけ、モーダルを広げる */
+.lesson-dialog.has-tutor {
+  width: min(960px, calc(100vw - 24px));
+}
+
+/* 盤を出すカードは、内側の余白を小さくして盤を広く見せる（せまい画面でもはみ出さない） */
+.tutor-card {
+  padding: 12px;
+  min-width: 0;
+}
+
+/* ready が来るまでは枠を見せない */
+.tutor-frame.is-loading .tutor-iframe {
+  height: 0 !important;
+  border: 0;
+  visibility: hidden;
+}
+
+@media (max-width: 480px) {
+  .tutor-card {
+    padding: 8px;
+  }
+}
+
 /* 解説の動く図（js/anim.js）。図の箱は .figure-box と同じ見た目、その下にとめる／動かすボタン */
 .anim-box {
   margin: 8px 0;

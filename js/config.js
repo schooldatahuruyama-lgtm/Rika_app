@@ -42,6 +42,13 @@
       stateMaxChars: 500000,
       chunkMaxChars: 150000,
     },
+    // ひかりボード（別のアプリ）の盤を、解説の場所に出す。対応表は content/tutor-boards.js
+    tutor: {
+      url: 'https://schooldatahuruyama-lgtm.github.io/katekyo/',
+      readyTimeoutMs: 8000,     // この時間、盤から ready が来なければ解説カードに戻す
+      retryAfterMs: 60000,      // 盤を開けなかったあと、この時間は盤を試さず解説カードを出す
+      minHeightPx: 420, maxHeightPx: 2400, defaultHeightPx: 640,
+    },
   };
 
   if (typeof module === 'object' && module.exports) module.exports = api;
