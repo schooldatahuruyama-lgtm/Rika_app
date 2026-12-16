@@ -61,6 +61,8 @@
       mastery: isObject(r.mastery) ? r.mastery : {},
       stages: isObject(r.stages) ? r.stages : {},
       history: arr(r.history).filter(isObject),
+      ...(isObject(r.studyTime) ? { studyTime: r.studyTime } : {}),
+      ...(isObject(r.studyCounts) ? { studyCounts: r.studyCounts } : {}),
       badges: isObject(r.badges) ? r.badges : {},
     };
   }

@@ -568,6 +568,22 @@
         explanation: '反射光は、法線をはさんで入射光と反対側へ、入射角と同じ角度で進みます。鏡の面からの角度ではなく、法線からの角度をそろえるのがポイントです。',
         hint: '点線の法線から入射光までと同じ角度だけ、反対側に開いて引こう。',
       }),
+      figureChoice({
+        id: 'reflect-1-turn', pairFor: 'reflect-1-p3', concept: 'reflect-law',
+        prompt: '鏡を縦に置きました。入射角をア〜ウから選ぼう。',
+        figure: scene([
+          { type: 'mirror', x1: 245, y1: 10, x2: 245, y2: 230 },
+          { type: 'normal', x: 185, y: 120, angle: 90 },
+          { type: 'ray', x1: 38, y1: 12, x2: 245, y2: 120, arrow: true },
+          { type: 'ray', x1: 245, y1: 120, x2: 38, y2: 228, arrow: true },
+          { type: 'region', id: 'r1', x: 213, y: 44, r: 22, label: 'ア' },
+          { type: 'region', id: 'r2', x: 120, y: 151, r: 22, label: 'イ' },
+          { type: 'region', id: 'r3', x: 120, y: 89, r: 22, label: 'ウ' },
+        ]),
+        answer: 'r3',
+        explanation: '鏡が縦になると、法線は横向き。鏡に向かう光と横の点線の間が入射角なので、ウです。',
+        hint: '矢印が鏡に向かっている光と、横の点線を探そう。',
+      }),
       fill({
         id: 'reflect-1-r2', concept: 'reflect-law',
         prompt: '空らんに入る数を入れよう。',
