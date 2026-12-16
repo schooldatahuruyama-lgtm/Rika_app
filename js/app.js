@@ -692,7 +692,9 @@
     const now = new Date();
     const S = RQ.session;
     try {
-      if (params.review) {
+      if (params.practice) {
+        state.session = S.startPractice(params.practice, params.mode, now);
+      } else if (params.review) {
         state.session = S.startReview(state.reg, rec, params.review, now, state.config);
       } else if (params.resume) {
         const resume = RQ.record.stageState(rec, params.stageId).resume;
@@ -752,7 +754,9 @@
     const now = new Date();
     let rec = currentRecord();
     if (events && events.length > 0) {
-      rec = RQ.record.applyEvents(rec, events, { now, multiplier: newSession.xpMultiplier, stageId: newSession.stageId }, state.config);
+      const points = RQ.study ? RQ.study.rewards(rec, events, newSession, now) : events;
+      rec = RQ.record.applyEvents(rec, points, { now, multiplier: newSession.xpMultiplier,
+        stageId: newSession.stageId, sessionId: newSession.id }, state.config);
     }
     // 復習は再開しない（ステージの進捗・再開位置を変えない）
     if (newSession.kind === 'stage') rec = RQ.record.setResume(rec, newSession.stageId, newSession);
@@ -781,7 +785,7 @@
     let next = rec;
     if (s.kind === 'stage') {
       next = RQ.record.finishStage(rec, { stageId: s.stageId, stars: sum.stars, cleared: sum.ended === 'completed' }, now);
-    } else {
+    } else if (s.kind === 'review') {
       next = RQ.record.markReviewDone(rec, s.conceptId, RQ.xp.localDate(now));
     }
     // クリアで取れたバッジも結果画面に出せるよう、先に記録へ入れてから「まだ見せていないバッジ」を集める
@@ -820,10 +824,10 @@
     }
   }
 
-  function sessionNext() {
+  function sessionNext(retry) {
     const s = state.session;
     if (!s) { go('home'); return; }
-    const r = RQ.session.next(s, state.reg, state.config);
+    const r = RQ.session.next(s, state.reg, state.config, retry);
     if (r.session !== s || r.events.length > 0) commitSession(r.session, r.events);
     renderAfterCommit();
   }
@@ -855,6 +859,11 @@
   // 「やめる」: ステージは再開位置を保存してホームへ（復習は再開しないので捨てる）
   function stopSession() {
     const s = state.session;
+    if (s && s.kind === 'practice' && s.results.main.length) {
+      s.ended = 'completed';
+      finishSession();
+      return;
+    }
     state.session = null;
     if (s && s.kind === 'stage' && !s.ended) {
       setRecord(RQ.record.setResume(currentRecord(), s.stageId, s));
@@ -1241,7 +1250,7 @@
       p = {};
     }
     // 学習の画面: 始める指定なら session を作ってから、いまの view の画面へ
-    if ((screen === 'lesson' || screen === 'problem') && !p.session && (p.stageId || p.review)) {
+    if ((screen === 'lesson' || screen === 'problem') && !p.session && (p.stageId || p.review || p.practice)) {
       if (startSession(p)) renderSession();
       return;
     }
@@ -1280,6 +1289,10 @@
     try {
       const result = renderer(section, makeCtx(), p);
       if (typeof result === 'function') cleanup = result;
+      if (RQ.uiStudy && (screen === 'problem' || screen === 'lesson')) {
+        const stop = RQ.uiStudy.track(makeCtx());
+        cleanup = () => { stop(); if (typeof result === 'function') result(); };
+      }
     } catch (e) {
       console.error(e);
       renderFailure(section, screen);
@@ -1473,6 +1486,10 @@
     }
     return count;
   }
+
+  root.addEventListener?.('hashchange', () => {
+    if (state.screen === 'home' && root.location.hash.startsWith('#study=')) go('home');
+  });
 
   function readJoinParam() {
     const search = root.location.search || '';

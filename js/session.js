@@ -43,6 +43,14 @@
 
   // ---- 始める ----
 
+  function startPractice(list, mode, now) {
+    const queue = list.map(p => problemStep(p.problemId, 'main', { stageId: p.stageId }));
+    return baseSession({
+      id: newSessionId(now), kind: 'practice', stageId: queue[0].stageId, attempt: 1, mode,
+      startedAt: toDate(now).toISOString(), queue, usedProblemIds: queue.map(p => p.problemId),
+    });
+  }
+
   function startStage(reg, record, stageId, mode, now, config) {
     const stage = reg.stage(stageId);
     if (!stage) throw new Error('ステージ ' + stageId + ' がありません');
@@ -116,6 +124,7 @@
   // index を 1 つ進め、使い切ったら終える（kind 'stage' を最後まで終えたら stageClear）
   function advance(s, events) {
     s.index += 1;
+    if (s.kind === 'practice' && s.queue[s.index]) s.stageId = s.queue[s.index].stageId;
     finishIfDone(s, events);
   }
 
@@ -125,10 +134,17 @@
     if (s.kind === 'stage') events.push({ kind: 'stageClear' });
   }
 
-  function next(session, reg, config) {
+  function next(session, reg, config, retry) {
     if (session.pending) {
       const s = copy(session);
       const events = [];
+      if (s.kind === 'practice' && retry && !s.pending.correct && s.pending.phase === 'main' &&
+          !s.usedProblemIds.includes(retry.id) && retry.concept === reg.problem(s.pending.problemId).concept) {
+        s.usedProblemIds.push(retry.id);
+        s.queue.splice(s.index + 1, 0, problemStep(retry.id, 'retry', {
+          sourceId: s.pending.problemId, stageId: s.stageId,
+        }));
+      }
       s.pending = null;
       // 再確認の誤答で ended 'stopped' になっていれば、そのまま終わりの画面へ
       if (s.ended) s.index += 1; else advance(s, events);
@@ -198,6 +214,8 @@
     const events = [{ kind: 'history', sessionId: s.id, attempt: s.attempt, stageId: s.stageId, problemId: problem.id, conceptId: c, correct, phase }];
     s.pending = { problemId: problem.id, correct, feedback, phase };
 
+    if (['choice', 'figure-choice'].includes(problem.type)) s.pending.selection = answerValue;
+
     // 予想（warmup）は記録だけ。経験値・理解度・分岐に影響しない
     if (phase === 'warmup') return { session: s, correct, invalid: false, feedback, events };
 
@@ -244,7 +262,8 @@
   function insertRetry(reg, s, failed, at) {
     const stage = reg.stage(s.stageId);
     const pool = list(stage && stage.retryPool).filter(x => x.concept === failed.concept && s.usedProblemIds.indexOf(x.id) === -1);
-    const p = pool.find(x => !!x.term === !!failed.term) || pool[0];
+    const p = pool.find(x => x.pairFor === failed.id) ||
+      pool.find(x => !x.pairFor && !!x.term === !!failed.term) || pool.find(x => !x.pairFor);
     if (!p) return;
     s.usedProblemIds.push(p.id);
     s.queue.splice(at, 0, problemStep(p.id, 'retry'));
@@ -325,7 +344,7 @@
     return { mainCount, firstTryCount, stars, improvedConcepts, suggestedConcept: session.suggestedConcept || null, ended: session.ended };
   }
 
-  const api = { startStage, startReview, current, next, skipLessonBlock, answer, choose, summary };
+  const api = { startPractice, startStage, startReview, current, next, skipLessonBlock, answer, choose, summary };
 
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.RikaQuest = Object.assign(root.RikaQuest || {}, { session: api });

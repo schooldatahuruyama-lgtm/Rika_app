@@ -2,9 +2,9 @@
 const test = require('node:test'); const assert = require('node:assert/strict');
 const xp = require('../js/xp.js');
 const config = require('../js/config.js');
-test('xp.amountFor: answer 10, retryCorrect 15, stageClear 50, daily は 10×連続日数で上限 50', () => {
-  assert.equal(xp.amountFor('answer', config), 10);
-  assert.equal(xp.amountFor('retryCorrect', config), 15);
+test('xp.amountFor: answer 5, retryCorrect 20, stageClear 50, daily は 10×連続日数で上限 50', () => {
+  assert.equal(xp.amountFor('answer', config), 5);
+  assert.equal(xp.amountFor('retryCorrect', config), 20);
   assert.equal(xp.amountFor('stageClear', config), 50);
   assert.equal(xp.amountFor('daily', config, { streak: 3 }), 30);
   assert.equal(xp.amountFor('daily', config, { streak: 9 }), 50);

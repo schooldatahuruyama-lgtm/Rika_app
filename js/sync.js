@@ -2,6 +2,7 @@
 (function (root) {
   'use strict';
 
+  const study = typeof require === 'function' ? require('./study.js') : root.RikaQuest.study;
   function isObject(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
   function copy(v) { return JSON.parse(JSON.stringify(v)); }
   function objects(v) { return Array.isArray(v) ? v.filter(isObject) : []; }
@@ -22,6 +23,9 @@
   }
   function packState(profile, record) {
     const rest = Object.assign({}, record);
+    if (Array.isArray(record.history) && (record.history.length || record.studyTime)) {
+      rest.studyCounts = study.counts(record.history, study.week(new Date()));
+    }
     delete rest.history;
     delete rest.xpLog;
     delete rest.sync;
@@ -55,6 +59,7 @@
 
   function mergeRecord(local, remote, deps) {
     const out = Object.assign({}, remote, local);
+    if (local.studyTime || remote?.studyTime) out.studyTime = study.mergeTime(local.studyTime, remote?.studyTime);
     out.history = dedupe('h', local.history || []);
     out.xpLog = dedupe('x', local.xpLog || []);
     out.xp = out.xpLog.length ? out.xpLog.reduce((n, e) => n + number(e && e.amount), 0) : Math.max(number(local.xp), number(remote && remote.xp));

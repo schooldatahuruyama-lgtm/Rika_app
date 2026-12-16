@@ -36,7 +36,7 @@ test('applyEvents: answer+correct+firstTry は 25xp、multiplier 0.5 なら 13xp
   const r0 = record.createRecord();
   const r1 = record.applyEvents(r0, evs, { now: day1, stageId: 'st1' }, config);
   assert.equal(r1.xp, 25);
-  assert.deepEqual(r1.xpLog.map((e) => [e.kind, e.amount, e.stageId]), [['answer', 10, 'st1'], ['correct', 10, 'st1'], ['firstTry', 5, 'st1']]);
+  assert.deepEqual(r1.xpLog.map((e) => [e.kind, e.amount, e.stageId]), [['answer', 5, 'st1'], ['correct', 10, 'st1'], ['firstTry', 10, 'st1']]);
   assert.equal(r1.xpLog[0].at, day1.toISOString());
   // 5 + 5 + 2.5→3 = 13
   const r2 = record.applyEvents(r0, evs, { now: day1, multiplier: 0.5, stageId: 'st1' }, config);
@@ -85,7 +85,7 @@ test('applyEvents: lessonRead はステージごとに 1 回だけ、level を�
   const r1 = record.applyEvents(record.createRecord(), [{ kind: 'lessonRead', lessonStageId: 'st1' }, { kind: 'lessonRead', lessonStageId: 'st1' }], { now: day1, stageId: 'st1' }, config);
   assert.equal(r1.xp, 10); assert.deepEqual(r1.lessonsRead, { st1: true });
   const r2 = record.applyEvents(r1, [{ kind: 'lessonRead', lessonStageId: 'st2' }, { kind: 'stageClear' }, { kind: 'learnback' }, { kind: 'retryCorrect' }], { now: day1, stageId: 'st2' }, config);
-  assert.equal(r2.xp, 10 + 10 + 50 + 20 + 15);
+  assert.equal(r2.xp, 10 + 10 + 50 + 20 + 20);
   assert.equal(r2.level, 2);
   assert.equal(r1.level, 1);
 });

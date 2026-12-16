@@ -4,7 +4,7 @@
 
   const api = {
     // 経験値（1 回の出来事ごとに付く量）
-    xp: { answer: 10, correct: 10, firstTry: 5, retryCorrect: 15, learnback: 20, lessonRead: 10, stageClear: 50, dailyPerStreakDay: 10, dailyMax: 50 },
+    xp: { answer: 5, correct: 10, firstTry: 10, retryCorrect: 20, nextDay: 15, learnback: 20, lessonRead: 10, stageClear: 50, dailyPerStreakDay: 10, dailyMax: 50 },
     // クリア済みのステージをもう一度学ぶときの経験値の倍率
     repeatMultiplier: 0.5,
     levels: [0, 100, 250, 450, 700],   // Lv1..Lv5 の下限。以後 +300 ずつ（levelFor が計算）

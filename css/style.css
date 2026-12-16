@@ -3258,3 +3258,35 @@ ruby.rq-ruby rt {
     letter-spacing: 0.2em;
   }
 }
+
+/* 短い練習と家庭学習の範囲 */
+#screen-home .hero { margin-bottom: 0; padding: 12px; gap: 10px; overflow-wrap: anywhere; }
+#screen-home .hero h1 { font-size: 1.18rem; }
+#screen-home .mascot-box .mascot { width: 76px; height: 76px; }
+.study-start, .study-teacher, .study-report, .study-growth {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; overflow-wrap: anywhere;
+}
+.study-start > *, .study-growth > *, .study-report > * { margin-block: 0; }
+.study-start { border-top: 6px solid var(--blue); }
+.study-start .tag { justify-self: start; }
+.study-start .card-title { font-size: 1.28rem; }
+.study-start .study-main { font-size: 1.22rem; box-shadow: 0 5px 0 var(--blue-dark); margin-bottom: 5px; }
+.study-main:active { box-shadow: none; transform: translateY(4px); }
+.study-pair { display: grid; grid-template-columns: repeat(auto-fit,minmax(138px,1fr)); gap: 10px; }
+.study-pair .btn { padding-inline: 6px; font-size: 1rem; }
+.study-help { margin-bottom: 12px; }
+.study-help p:empty { display: none; }
+.study-help p { background: var(--chip); border-radius: 12px; padding: 12px; }
+.has-guide [data-item-type="normal"] line { stroke: var(--blue-dark); stroke-width: 4px; }
+.study-right .region-hit { fill: var(--ok); stroke: #187442; fill-opacity: .3; stroke-width: 4px; }
+.study-miss .region-hit { fill: var(--warn); stroke: #b35500; fill-opacity: .35; stroke-dasharray: 6 3; stroke-width: 3px; }
+.choice-list button.study-right:disabled { opacity: 1; background: #e3f8ec; color: #16552f; border-color: var(--ok); }
+.study-stats { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 5px; }
+.study-stats div { display: flex; flex-direction: column; justify-content: space-between; border-radius: 12px; background: var(--chip); text-align: center; padding: 10px 3px; font-size: .9rem; }
+.study-stats strong { display: block; color: var(--blue-dark); font-size: 1.35rem; }
+.study-teacher select, .study-teacher input { width: 100%; min-width: 0; min-height: 48px; padding: 8px; font: inherit; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 12px; }
+.study-details summary, .study-report summary { cursor: pointer; padding-block: 10px; color: var(--blue-dark); font-weight: bold; }
+.study-table { width: 100%; border-collapse: collapse; font-size: .9rem; table-layout: fixed; }
+.study-table td, .study-table th { text-align: center; padding: 8px 2px; border-bottom: 1px solid var(--line); }
+.study-table thead { background: var(--chip); }
+.study-table th:last-child { width: 30%; }

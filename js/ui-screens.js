@@ -371,6 +371,7 @@
   // ---- ホーム ----
 
   function renderHome(section, ctx) {
+    RQ.uiStudy?.acceptLink(ctx);
     const store = ctx.store;
     const profile = currentProfile(store);
     const rec = ctx.record;
@@ -380,14 +381,18 @@
     // あいさつとマスコット（いま選んでいる単元の担当の先生。単元がなければ まる先生）
     const unitId = ctx.unitId;
     const unit = unitId ? ctx.reg.unit(unitId) : null;
-    const teacher = RQ.mascot.forUnit(unit);
+    const practiceUnit = RQ.uiStudy?.rangeOf(ctx)?.unitId;
+    const teacher = RQ.mascot.forUnit(practiceUnit ? ctx.reg.unit(practiceUnit) : unit);
     section.append(el('div', { class: 'hero' }, [
       svgBox(RQ.mascot.svg(96, teacher), 'mascot-box'),
       el('div', { class: 'hero-text' }, [
-        el('h1', null, ['こんにちは、', el('span', { 'data-no-ruby': true, text: profile.nickname }), 'さん！']),
-        el('p', { text: teacher.name + '「今日も' + (unit ? unit.title : '理科の世界') + 'を探検しよう」' }),
+        el('h1', null, [el('span', { 'data-no-ruby': true, text: profile.nickname }), 'さん、こんにちは！']),
+        el('p', { text: teacher.name + (rec.streak.lastDate && RQ.xp.daysBetween(rec.streak.lastDate, today) >= 3
+          ? '「おかえり！ また一緒に始めよう」' : '「今日も自分のペースで進もう」') }),
       ]),
     ]));
+
+    section.append(RQ.uiStudy ? RQ.uiStudy.home(ctx) : button('学習マップへ', () => ctx.go('map'), 'btn-block'));
 
     // いまの単元（単元一覧の表に項目があれば「1年・物理」のように学年と分野も出す）
     const item = unitId ? curriculumItem(ctx, unitId) : null;
@@ -415,7 +420,6 @@
     section.append(statusCard(ctx, rec, now, today, true));
 
     section.append(el('div', { class: 'stack' }, [
-      button('学習マップへ', () => ctx.go('map'), 'btn-primary btn-block'),
       button('記録を見る', () => ctx.go('record'), 'btn-block'),
     ]));
 
@@ -1166,7 +1170,8 @@
     answer: '答えた',
     correct: '正解',
     firstTry: '1回目で正解',
-    retryCorrect: '復習で正解',
+    retryCorrect: '見直して正解',
+    nextDay: '翌日にできた',
     learnback: '学び直し',
     lessonRead: '解説を読んだ',
     stageClear: 'ステージクリア',
@@ -1186,7 +1191,7 @@
   function learnBar(ctx, title) {
     return el('div', { class: 'learn-bar' }, [
       el('p', { class: 'learn-title', text: title }),
-      button('やめる', () => ctx.app.stopSession(), 'btn-quiet'),
+      button(ctx.state.session?.kind === 'practice' ? '今日はここまで' : 'やめる', () => ctx.app.stopSession(), 'btn-quiet'),
     ]);
   }
 
@@ -1531,7 +1536,7 @@
       return '復習 ' + Math.min(answered ? done : done + 1, total) + ' / ' + total;
     }
     const stage = ctx.reg.stage(session.stageId);
-    const total = stage ? (stage.problems || []).length : 0;
+    const total = session.kind === 'practice' ? session.queue.filter(s => s.phase === 'main').length : stage ? (stage.problems || []).length : 0;
     const done = (session.results.main || []).length;
     return '問題 ' + Math.min(answered ? done : done + 1, total) + ' / ' + total;
   }
@@ -1566,11 +1571,12 @@
     const body = el('div', { class: 'card problem-card' }, [el('p', { class: 'prompt', text: problem.prompt })]);
     section.append(body);
 
-    function showFeedback(correct, feedback) {
+    function showFeedback(correct, feedback, value) {
       const f = feedbackPanel(ctx, correct, feedback, phase);
+      RQ.uiStudy?.feedback(ctx, body, f, problem, correct, phase, value);
       section.append(f.panel);
-      f.panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      f.nextBtn.focus({ preventScroll: true });
+      f.panel.scrollIntoView({ block: 'nearest', behavior: root.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+      f.panel.focus({ preventScroll: true });
     }
 
     if (view.kind === 'feedback') {
@@ -1581,10 +1587,11 @@
       return closeLessonDialog;
     }
 
+    if (phase !== 'warmup') RQ.uiStudy?.hints(body, problem, ctx);
     RQ.ui.problems.render(body, problem, (value) => {
       const r = ctx.app.answer(value);
       if (!r || r.invalid) return { invalid: true };
-      showFeedback(r.correct, r.feedback);
+      showFeedback(r.correct, r.feedback, value);
       return r;
     }, { config: ctx.config });
     return closeLessonDialog;
@@ -1622,6 +1629,8 @@
     const start = Date.parse(session.startedAt);
     const stageId = session.kind === 'stage' ? session.stageId : null;
     return (rec.xpLog || []).filter((e) => {
+      if (e.sessionId) return e.sessionId === session.id;
+      if (session.kind === 'practice') return false;
       const at = Date.parse(e.at);
       if (!(at >= start)) return false;
       return (e.stageId === undefined || e.stageId === null ? null : e.stageId) === stageId;
@@ -1646,6 +1655,7 @@
     const rec = ctx.record;
     const stopped = sum.ended === 'stopped';
     const isStage = session.kind === 'stage';
+    const practice = session.kind === 'practice';
 
     const entries = sessionXpEntries(rec, session);
     const gained = entries.reduce((a, e) => a + e.amount, 0);
@@ -1654,7 +1664,7 @@
 
     // 見出しとマスコット
     const heading = stopped ? '今日はここまで。明日また挑戦しよう'
-      : isStage ? 'ステージクリア！' : '復習おつかれさま！';
+      : practice ? sum.mainCount + ' 問に挑戦！' : isStage ? 'ステージクリア！' : '復習おつかれさま！';
     const say = stopped ? 'よくがんばったね。続きはまた明日！'
       : sum.firstTryCount === sum.mainCount && sum.mainCount > 0 ? '全部 1 回目で正解！すごい！' : 'よくがんばったね！';
     const teacher = sessionMascot(ctx, session);
@@ -1679,7 +1689,8 @@
       const rs = session.results.review || [];
       done.push(el('p', { class: 'result-big' }, ['正解 ', el('strong', { text: rs.filter((r) => r.correct).length + ' / ' + rs.length }), ' 問']));
     }
-    section.append(card(done));
+    if (!practice) section.append(card(done));
+    if (RQ.uiStudy && (practice || (isStage && session.results.retry.length))) section.append(RQ.uiStudy.growth(ctx, session, sum));
 
     // 新しいバッジ（学習の途中で取ったものも含めて、まだ見せていないもの）。表示したら「見た」にする
     const newBadges = (result.newBadges || []).map((id) => RQ.badges.def(id)).filter(Boolean);
@@ -1706,7 +1717,7 @@
 
     // 復習で伸びたこと
     const improved = (sum.improvedConcepts || []).map((id) => ctx.reg.concept(id)).filter(Boolean);
-    section.append(card([
+    if (!practice || improved.length) section.append(card([
       cardTitle('復習で伸びたこと'),
       improved.length > 0
         ? el('ul', { class: 'concept-list' }, improved.map((c) => el('li', { text: c.title })))
@@ -1753,7 +1764,7 @@
       next.push(el('p', { text }));
     }
     else if (!suggested) next.push(el('p', { class: 'muted', text: '学習マップから、好きなステージを選ぼう。' }));
-    section.append(card(next));
+    if (!practice) section.append(card(next));
 
     const buttons = el('div', { class: 'stack' });
     if (canNext) buttons.append(button('次のステージへ', () => ctx.go('stage', { stageId: nextStage.id }), 'btn-primary btn-block'));

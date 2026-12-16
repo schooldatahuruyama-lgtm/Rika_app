@@ -8,7 +8,7 @@
   const mastery = typeof require === 'function' ? require('./mastery.js') : root.RikaQuest.mastery;
 
   // 問題・解説などで付く経験値の種類（倍率をかける）
-  const XP_KINDS = ['answer', 'correct', 'firstTry', 'retryCorrect', 'learnback', 'stageClear'];
+  const XP_KINDS = ['answer', 'correct', 'firstTry', 'retryCorrect', 'nextDay', 'learnback', 'stageClear'];
 
   function toIso(now) {
     const d = now === undefined || now === null ? new Date() : now instanceof Date ? now : new Date(now);
@@ -74,13 +74,13 @@
 
     function addXp(kind, amount, stageId) {
       next.xp += amount;
-      next.xpLog.push({ at, kind, amount, stageId });
+      next.xpLog.push({ at, kind, amount, stageId, ...(ctx && ctx.sessionId ? { sessionId: ctx.sessionId } : {}) });
     }
 
     for (const ev of events) {
       if (ev.kind === 'history') {
         const stageId = ev.stageId !== undefined && ev.stageId !== null ? ev.stageId : ctxStageId;
-        next.history.push({ at, sessionId: ev.sessionId, attempt: ev.attempt, stageId, problemId: ev.problemId, conceptId: ev.conceptId, correct: ev.correct, phase: ev.phase });
+        next.history.push({ at, sessionId: ev.sessionId, attempt: ev.attempt, stageId, problemId: ev.problemId, conceptId: ev.conceptId, correct: ev.correct, phase: ev.phase, ...(ev.sourceId ? { sourceId: ev.sourceId } : {}) });
         // 連続学習と日次加点: その日の最初の（準備運動以外の）解答で判定する。倍率はかけない
         if (ev.phase !== 'warmup') {
           const r = xp.updateStreak(next.streak, xp.localDate(at));

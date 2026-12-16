@@ -556,6 +556,7 @@
         H.topBar('先生用の確認画面', '設定', () => ctx.go('settings')),
         el('p', { class: 'caution', text: loaded ? 'クラスの今の状態を表示します。読みこんだ一覧は、この端末に保存しません。' : CAUTION }),
         progressCard(),
+        ...(RQ.uiStudy ? [RQ.uiStudy.teacherCard(ctx, entries, loaded)] : []),
         card([
           cardTitle('記録を合わせて見る'),
           el('p', { text: imports.length > 0 ? '読みこんだ記録ファイル: ' + imports.length + ' 件' : '読みこんだ記録ファイルはありません。' }),
