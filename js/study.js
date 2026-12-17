@@ -52,7 +52,7 @@
       pool.find((p) => !!p.term === !!problem.term) || pool[0] || null;
   }
 
-  // クラスには本問の週別集計だけを渡す。各問の答えや選択肢は入れない。
+  // 旧版の先生画面用に週別集計も残す。各問の答えや選択肢は入れない。
   function counts(history, monday) {
     const first = new Map();
     for (const h of items(history)) {
@@ -81,12 +81,39 @@
     return { monday: a.monday, rows: Object.fromEntries(rows) };
   }
 
+  // 日・端末・ステージごとの累計は、同期のたびに足さず大きい方を残す。
+  function mergeDates(a, b) {
+    const dates = new Map(Object.entries(a || {}));
+    for (const [date, rows] of Object.entries(b || {})) {
+      dates.set(date, mergeTime({ rows: dates.get(date) }, { rows }).rows);
+    }
+    return Object.fromEntries(dates);
+  }
+
+  function savedWeeks(rec) {
+    const t = rec?.studyTime;
+    return t?.monday ? mergeDates(rec.studyWeeks, { [t.monday]: t.rows }) : rec?.studyWeeks || {};
+  }
+
   function addTime(rec, now, stageId, device, ms) {
     const monday = week(now);
-    if (rec.studyTime?.monday !== monday || !rec.studyTime.rows || typeof rec.studyTime.rows !== 'object' || Array.isArray(rec.studyTime.rows)) rec.studyTime = { monday, rows: {} };
+    const date = day(now);
     const key = device + ':' + stageId;
+    const duration = Math.min(60000, Math.max(0, Math.round(ms)));
+    if (!duration) return;
+    if (!rec.studyDays || typeof rec.studyDays !== 'object' || Array.isArray(rec.studyDays)) rec.studyDays = {};
+    if (!rec.studyDays[date] || typeof rec.studyDays[date] !== 'object') rec.studyDays[date] = {};
+    const daily = rec.studyDays[date];
+    daily[key] = (Number(daily[key]) || 0) + duration;
+    if (rec.studyTime?.monday !== monday) {
+      const weeks = savedWeeks(rec);
+      rec.studyTime = { monday, rows: weeks[monday] || {} };
+      delete weeks[monday];
+      rec.studyWeeks = weeks;
+    }
+    if (!rec.studyTime.rows || typeof rec.studyTime.rows !== 'object' || Array.isArray(rec.studyTime.rows)) rec.studyTime.rows = {};
     const rows = rec.studyTime.rows;
-    rows[key] = (Number(rows[key]) || 0) + Math.min(60000, Math.max(0, Math.round(ms)));
+    rows[key] = (Number(rows[key]) || 0) + duration;
   }
 
   function report(rec, range, now, remote) {
@@ -132,7 +159,7 @@
     return out;
   }
 
-  const api = { week, scope, select, retry, counts, mergeTime, addTime, report, rewards };
+  const api = { week, scope, select, retry, counts, mergeTime, mergeDates, savedWeeks, addTime, report, rewards };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.RikaQuest.study = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

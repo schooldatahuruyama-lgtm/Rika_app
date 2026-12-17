@@ -213,14 +213,28 @@
       } catch (_) {}
       devices.set(owner, device);
     }
-    let last = performance.now(), lastAction = last, visible = !document.hidden, buffer = 0;
+    let last = performance.now(), lastAction = last, visible = !document.hidden;
+    const buffers = new Map();
     function tick(save) {
       const now = performance.now();
-      if (visible) buffer += Math.max(0, Math.min(now, lastAction + 60000) - last);
+      const duration = Math.max(0, Math.min(now, lastAction + 60000) - last);
+      if (visible && duration > 0) {
+        // 遅れて動いたタイマーの放置分を除き、日付をまたいだ区間は午前０時で分ける。
+        const start = Number(ctx.now()) - (now - last);
+        const midnight = new Date(start);
+        midnight.setHours(24, 0, 0, 0);
+        const first = Math.min(duration, midnight.getTime() - start);
+        const add = (at, ms) => {
+          const day = RQ.period.localDay(at);
+          buffers.set(day, (buffers.get(day) || 0) + ms);
+        };
+        add(start, first);
+        if (duration > first) add(midnight, duration - first);
+      }
       last = now;
-      if (save && buffer >= 1 && (store === ctx.store || (account && account === ctx.account?.uid)) && ctx.store.currentProfileId === owner && ctx.record) {
-        study.addTime(ctx.record, ctx.now(), stageId, device, buffer);
-        buffer = 0;
+      if (save && buffers.size && (store === ctx.store || (account && account === ctx.account?.uid)) && ctx.store.currentProfileId === owner && ctx.record) {
+        for (const [day, ms] of buffers) study.addTime(ctx.record, new Date(day + 'T12:00:00'), stageId, device, ms);
+        buffers.clear();
         ctx.save();
       }
     }
@@ -250,6 +264,44 @@
     const area = el('select', { 'aria-label': '家庭学習の領域' });
     const container = el('div', { class: 'study-report' });
     unit.value = [loaded?.classUnit, saved?.unitId, ctx.unitId, units[0].id].find(id => units.some(u => u.id === id));
+    const output = el('div', { class: 'period-results' });
+    const picker = RQ.period.dateControls(el, ctx.now, showResults);
+    const studentData = entries.map(({ profile, rec }) => {
+      const member = loaded?.rows.find(r => 'acct-' + r.uid === profile.id);
+      return {
+        name: (member ? member.number + '　' : '') + RQ.teacher.nicknameOf(profile),
+        data: loaded ? rec : { ...rec, studyIndex: RQ.period.buildIndex(rec.history || []) },
+      };
+    });
+    function showResults() {
+      const dates = picker.read();
+      if (!dates) { output.replaceChildren(); return; }
+      const range = study.scope(ctx.reg, unit.value, area.value);
+      const stages = new Set(range.stages.map(s => s.id));
+      let partial = false, missing = false;
+      const rows = studentData.map(({ name, data }) => {
+        const result = RQ.period.periodData(data, dates.from, dates.to);
+        const who = el('th', { scope: 'row', text: name, 'data-no-ruby': true });
+        if (result.kind !== 'ok') {
+          missing = true;
+          return el('tr', null, [who, el('td', { colspan: 3, text: result.kind === 'broken' ? '集計エラー' : '期間データなし' })]);
+        }
+        const { time, questions, rate } = RQ.period.metrics(result, stages);
+        if (!result.counts) missing = true;
+        if (time.endsWith('※')) partial = true;
+        return el('tr', null, [who, el('td', { text: time }), el('td', { text: questions }), el('td', { text: rate })]);
+      });
+      output.replaceChildren(
+        el('p', { text: range.title }),
+        rows.length ? el('table', { class: 'study-table' }, [
+          el('thead', null, el('tr', null, ['生徒', '目安時間', '問題数', '初回正答率'].map(text => el('th', { scope: 'col', text })))),
+          el('tbody', null, rows),
+        ]) : note('記録を読み込むとここに表示されます。'),
+        note('開始日・終了日を含み、同じ本問は期間内の最初の１回だけ数えます。予想・類題・確認・復習は問題数と正答率に含みません。時間は問題・解説の表示中に計測し、非表示と最後の操作から１分を過ぎた時間を除きます。「—」は未計測または集計できない項目です。'),
+      );
+      if (partial) output.append(note('※ 旧版の週合計は日割りできないため、日別に記録できた時間だけを表示しています。'));
+      if (missing) output.append(note('期間データがない場合は、生徒が新版の理科クエストをオンラインで開いて同期した後に、クラスを読み込み直してください。'));
+    }
     function setAreas(initial) {
       const areas = ctx.reg.unit(unit.value).areas;
       area.replaceChildren(el('option', { value: '', text: '単元全体' }),
@@ -270,28 +322,13 @@
         try { await navigator.clipboard.writeText(addr.href); copy.textContent = 'コピーしました'; }
         catch (_) { input.focus(); input.select(); ctx.message('選択したリンクをコピーしてください。', 'warn'); }
       }, 'btn-primary btn-block');
-      const now = ctx.now();
-      const rows = entries.map(({ profile, rec }) => {
-        const member = loaded?.rows.find(r => 'acct-' + r.uid === profile.id);
-        const name = (member ? member.number + '　' : '') + RQ.teacher.nicknameOf(profile);
-        const { total, correct, ms, available } = study.report(rec, range, now, !!loaded);
-        const time = ms > 0 ? (ms < 60000 ? '１分未満' : Math.round(ms / 60000) + '分') : '—';
-        const rate = total ? Math.round(correct / total * 100) + '%（' + correct + '/' + total + '）' : '—';
-        return el('tr', null, [el('th', { scope: 'row', text: name, 'data-no-ruby': true }),
-          el('td', { text: time }), el('td', { text: available ? total + '問' : '—' }), el('td', { text: rate })]);
-      });
+      showResults();
       container.replaceChildren(
         note('生徒がリンクを開くと、ホームの練習範囲が切り替わります。次のリンクを開くか指定を外すまで有効です。'),
         input, copy,
         el('details', null, [el('summary', { text: '配布用QRコード' }),
           qr ? svgBox(RQ.qr.svg(qr, { scale: 8, margin: 4 }), 'live-qr') : note('リンクをコピーして配布してください。')]),
-        el('h3', { text: '今週の学習　' + study.week(now).slice(5).replace('-', '/') + '（月）から' }),
-        el('p', { text: range.title }),
-        rows.length ? el('table', { class: 'study-table' }, [
-          el('thead', null, el('tr', null, ['生徒', '目安時間', '問題数', '初回正答率'].map(text => el('th', { scope: 'col', text })))),
-          el('tbody', null, rows),
-        ]) : note('記録を読み込むとここに表示されます。'),
-        note('選んだ範囲の全学習が対象です。問題数と正答率は今週の各本問の初回のみ。予想や類題、復習は含みません。時間は問題・解説の表示中に計測し、非表示と操作がない１分後からは除外します。未計測・データなしは「—」です。'),
+        el('h3', { text: '学習記録' }), picker.root, output,
       );
       if (p && !loaded) container.append(button('このプロフィールにも指定する', () => {
         setRange(ctx, range);
