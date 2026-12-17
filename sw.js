@@ -4,7 +4,7 @@
 // http(s):// で開いたときだけ js/app.js が登録する（file:// では動かない）。
 'use strict';
 
-const VERSION = '2026-12-16-02';
+const VERSION = '2026-12-17-01';
 const CACHE_PREFIX = 'rika-quest-';
 const CACHE_NAME = CACHE_PREFIX + VERSION;
 
@@ -236,6 +236,7 @@ const PRECACHE = [
   'js/storage.js',
   'js/session.js',
   'js/recommend.js',
+  'js/study-period.js',
   'js/study.js',
   'js/units.js',
   'js/author.js',

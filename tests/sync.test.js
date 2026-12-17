@@ -681,3 +681,30 @@ test('state の返事が失われたら、再起動後は新しい版を読み�
   assert.equal(database.data.state.base, version); assert.ok(database.data.state.updatedAt > version);
   assert.equal(Object.keys(database.data.chunks).length, 1); assert.equal(rec(restarted.store).history.length, 1);
 });
+
+test('旧版と同じ同期時刻でも次回の同期で過去の本問集計を付ける', async () => {
+  const f = fixture();
+  rec(f.store).history.push({at:'2026-01-05T12:00:00',phase:'main',problemId:'q',stageId:'s',correct:true});
+  f.client.capture(f.store);
+  assert.equal((await f.client.push(f.store)).status,'ok');
+  const state = JSON.parse(f.db.data.state.json);
+  delete state.record.studyIndex;
+  f.db.data.state.json = JSON.stringify(state);
+  const next = fixture({db:f.db,store:clone(f.store)});
+  assert.equal((await next.client.pull(next.store)).status,'ok');
+  assert.ok(next.client.isDirty());
+  assert.equal((await next.client.push(next.store)).status,'ok');
+  assert.deepEqual(JSON.parse(f.db.data.state.json).record.studyIndex,{s:[['2026-01-05','',1,1]]});
+  assert.equal(next.client.isDirty(),false);
+});
+
+test('複数端末の時刻を日ごとに統合し、同じ記録を再受信しても増えない', () => {
+  const study = require('../js/study.js');
+  const a = R.createRecord(), b = R.createRecord();
+  study.addTime(a,new Date(2026,0,4),'s','x',60000);
+  study.addTime(b,new Date(2026,0,4),'s','x',30000);
+  study.addTime(b,new Date(2026,0,4),'s','y',40000);
+  study.addTime(b,new Date(2026,0,5),'s','x',20000);
+  const merged = S.mergeRecord(S.mergeRecord(a,b,{levelFor}),b,{levelFor});
+  assert.equal(require('../js/study-period.js').periodData(merged,'2026-01-04','2026-01-05').times.get('s'),120000);
+});

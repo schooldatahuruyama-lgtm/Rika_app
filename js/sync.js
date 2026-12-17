@@ -2,6 +2,7 @@
 (function (root) {
   'use strict';
 
+  const period = typeof require === 'function' ? require('./study-period.js') : root.RikaQuest.period;
   const study = typeof require === 'function' ? require('./study.js') : root.RikaQuest.study;
   function isObject(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
   function copy(v) { return JSON.parse(JSON.stringify(v)); }
@@ -25,10 +26,15 @@
     const rest = Object.assign({}, record);
     if (Array.isArray(record.history) && (record.history.length || record.studyTime)) {
       rest.studyCounts = study.counts(record.history, study.week(new Date()));
+      rest.studyIndex = period.buildIndex(record.history);
     }
     delete rest.history;
     delete rest.xpLog;
     delete rest.sync;
+    const json = JSON.stringify({ profile, record: rest });
+    // 先生用の派生集計が大きい場合も、元の記録と従来の週集計の同期を優先する。
+    if (json.length <= 500000 || !rest.studyIndex) return json;
+    rest.studyIndex = null; // 容量のため省略した場合は、次回の同期で旧版と区別する。
     return JSON.stringify({ profile, record: rest });
   }
   function unpackState(json) {
@@ -60,6 +66,18 @@
   function mergeRecord(local, remote, deps) {
     const out = Object.assign({}, remote, local);
     if (local.studyTime || remote?.studyTime) out.studyTime = study.mergeTime(local.studyTime, remote?.studyTime);
+    if (local.studyDays || remote?.studyDays) out.studyDays = study.mergeDates(local.studyDays, remote?.studyDays);
+    if (local.studyWeeks || remote?.studyWeeks || (local.studyTime && remote?.studyTime && local.studyTime.monday !== remote.studyTime.monday)) {
+      const weeks = study.mergeDates(study.savedWeeks(local), study.savedWeeks(remote));
+      if (out.studyTime) {
+        const monday = out.studyTime.monday;
+        out.studyTime = { monday, rows: weeks[monday] || {} };
+        delete weeks[monday];
+      }
+      out.studyWeeks = weeks;
+    }
+    // 端末では合流した履歴から毎回作る。受信した派生集計で古い内容を上書きしない。
+    delete out.studyIndex;
     out.history = dedupe('h', local.history || []);
     out.xpLog = dedupe('x', local.xpLog || []);
     out.xp = out.xpLog.length ? out.xpLog.reduce((n, e) => n + number(e && e.amount), 0) : Math.max(number(local.xp), number(remote && remote.xp));
@@ -231,7 +249,11 @@
       broken = false;
       stateKnown = true;
       remoteRev = value.updatedAt;
-      if (!recovering && !retryChunks && value.updatedAt === meta.seenRev && recordOf(store)) return result('ok');
+      if (!recovering && !retryChunks && value.updatedAt === meta.seenRev && recordOf(store)) {
+        // 旧版で同期済みの生徒にも、次に開いた時点で過去の本問の期間集計を付ける。
+        if (!Object.prototype.hasOwnProperty.call(remote.record, 'studyIndex') && (recordOf(store).history?.length || recordOf(store).studyTime)) meta.dirty = true;
+        return result('ok');
+      }
       const reset = recovering;
       const dirtyBefore = meta.dirty;
       if (!reset) capture(store);

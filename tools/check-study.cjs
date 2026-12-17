@@ -103,6 +103,15 @@ async function check(page) {
     await page.locator('.study-table tbody').getByText(/テスト/).waitFor();
     await page.getByLabel('家庭学習の領域').selectOption('reflect');
     assert.match(await page.locator('.study-table tbody').innerText(), /1問\s+0%（0\/1）/);
+    const preset = page.getByLabel('集計期間');
+    await preset.selectOption('last');
+    assert.match(await page.locator('.study-table tbody').innerText(), /0問/);
+    await preset.selectOption('today');
+    assert.match(await page.locator('.study-table tbody').innerText(), /1問\s+0%（0\/1）/);
+    await page.getByLabel('開始日').fill('2099-12-31');
+    assert.equal(await page.locator('.study-table').count(), 0);
+    await preset.selectOption('week');
+    assert.match(await page.locator('.study-table tbody').innerText(), /1問\s+0%（0\/1）/);
     await page.evaluate(() => window.restoreStudy());
     await click('３問に挑戦');
     await page.evaluate(() => {
