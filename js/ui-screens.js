@@ -371,76 +371,22 @@
   // ---- ホーム ----
 
   function renderHome(section, ctx) {
-    RQ.uiStudy?.acceptLink(ctx);
-    const store = ctx.store;
-    const profile = currentProfile(store);
-    const rec = ctx.record;
-    const now = ctx.now();
-    const today = RQ.xp.localDate(now);
-
-    // あいさつとマスコット（いま選んでいる単元の担当の先生。単元がなければ まる先生）
-    const unitId = ctx.unitId;
-    const unit = unitId ? ctx.reg.unit(unitId) : null;
-    const practiceUnit = RQ.uiStudy?.rangeOf(ctx)?.unitId;
-    const teacher = RQ.mascot.forUnit(practiceUnit ? ctx.reg.unit(practiceUnit) : unit);
-    section.append(el('div', { class: 'hero' }, [
-      svgBox(RQ.mascot.svg(96, teacher), 'mascot-box'),
-      el('div', { class: 'hero-text' }, [
-        el('h1', null, [el('span', { 'data-no-ruby': true, text: profile.nickname }), 'さん、こんにちは！']),
-        el('p', { text: teacher.name + (rec.streak.lastDate && RQ.xp.daysBetween(rec.streak.lastDate, today) >= 3
-          ? '「おかえり！ また一緒に始めよう」' : '「今日も自分のペースで進もう」') }),
-      ]),
-    ]));
-
-    section.append(RQ.uiStudy ? RQ.uiStudy.home(ctx) : button('学習マップへ', () => ctx.go('map'), 'btn-block'));
-
-    // いまの単元（単元一覧の表に項目があれば「1年・物理」のように学年と分野も出す）
-    const item = unitId ? curriculumItem(ctx, unitId) : null;
-    const classUnit = ctx.classUnitId ? ctx.reg.unit(ctx.classUnitId) : null;
-    section.append(card([
-      cardTitle('いまの単元'),
-      el('p', { class: 'unit-current', text: unit ? unit.title : '単元がえらばれていません' }),
-      classUnit && ctx.classUnitId === unitId ? el('span', { class: 'tag tag-ok', text: '先生が決めた単元' }) : null,
-      item ? el('p', { class: 'muted', text: gradeLabel(ctx, item.grade) + '・' + item.field }) : null,
-      classUnit && ctx.classUnitId !== unitId ? el('div', { class: 'stack' }, [
-        el('p', { text: '先生が決めた単元は「' + classUnit.title + '」です。' }),
-        button('この単元にする', () => {
-          if (!ctx.setUnit(ctx.classUnitId)) {
-            ctx.message('単元を変えられませんでした。', 'warn');
-            return;
-          }
-          ctx.go('home');
-          ctx.message('単元を「' + classUnit.title + '」にしました。', 'ok');
-        }, 'btn-block'),
-      ]) : null,
-      button('単元をえらぶ', () => ctx.go('units'), 'btn-block'),
-    ]));
-
-    section.append(questCard(ctx, RQ.recommend.todayQuest(ctx.reg, rec, ctx.unitId, now, ctx.config)));
-    section.append(statusCard(ctx, rec, now, today, true));
-
-    section.append(el('div', { class: 'stack' }, [
-      button('記録を見る', () => ctx.go('record'), 'btn-block'),
-    ]));
-
-    section.append(liveJoinCard(ctx));
-
-    section.append(card([
-      cardTitle('班の協力チャレンジ（準備中）'),
-      el('p', { text: '班のみんなで力を合わせるチャレンジです。今はまだ使えません。' }),
-    ], 'is-disabled'));
-
-    section.append(button('設定', () => ctx.go('settings'), 'btn-block'));
-  }
-
-  // ライブクイズに参加（js/ui-live.js）。通信が必要なので、オフラインなら押せない
-  function liveJoinCard(ctx) {
-    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
-    return card([
-      cardTitle('ライブクイズに参加'),
-      el('p', { text: offline ? '通信が必要です（インターネットにつながると参加できます）。' : '先生から部屋コードをもらったら押そう。' }),
-      button('ライブクイズに参加', () => ctx.go('live'), 'btn-primary btn-block', { disabled: offline }),
-    ], offline ? 'is-disabled' : '');
+    RQ.uiStudy.acceptLink(ctx);
+    section.append(RQ.uiStudy.home(ctx));
+    const header = document.querySelector('.header-inner');
+    const logo = el('span', { class: 'qh-logo' }, RQ.uiStudy.icon('flask'));
+    const live = el('button', { type: 'button', class: 'qh-live', onclick: () => {
+      if (navigator.onLine === false) ctx.message('インターネットにつながると参加できます。', 'warn');
+      else ctx.go('live');
+    } }, [RQ.uiStudy.icon('live'), 'ライブクイズに参加']);
+    header.querySelector('.app-name').prepend(logo);
+    header.append(live);
+    document.body.classList.add('qh-home');
+    return () => {
+      document.body.classList.remove('qh-home');
+      live.remove();
+      logo.remove();
+    };
   }
 
   function questCard(ctx, quest) {
@@ -612,7 +558,7 @@
           ctx.message('単元を変えられませんでした。', 'warn');
           return;
         }
-        ctx.go('home');
+        ctx.go(RQ.uiStudy.rangeOf(ctx)?.unitId === item.id ? 'home' : 'map');
         ctx.message('単元を「' + title + '」にしました。', 'ok');
       } : null,
     }, [
