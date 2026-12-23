@@ -1282,6 +1282,7 @@
     section.replaceChildren();
     section.hidden = false;
     state.screen = screen;
+    if (screen === 'home') scheduleAppUpdate();
     state.params = p;
     message('');
     updateHeader();
@@ -1387,6 +1388,52 @@
   }
 
   // http(s):// で開いて Service Worker が使えるときだけ sw.js を登録する（file:// では登録しない）
+  // 初回インストールは除き、新版が制御を引き継いだ後に安全なホームで切り替える。
+  let updatePending = false;
+  let updateTimer = null;
+
+  function scheduleAppUpdate() {
+    if (!updatePending || reloading || updateTimer !== null || state.screen !== 'home' || document.hidden) return;
+    updateTimer = root.setTimeout(() => {
+      updateTimer = null;
+      if (reloading || document.hidden || state.screen !== 'home' || state.session ||
+          state.switchBlocked || pendingSwitch || state.linkLoading || state.claimStore ||
+          state.protectedStorage || !state.storageObj || !state.store ||
+          savedStores.get(state.store) !== storeSnapshot(state.store)) return;
+      if (RQ.ui.hasLiveRoom && RQ.ui.hasLiveRoom()) return;
+      if (document.querySelector('dialog[open], input:focus, textarea:focus, [contenteditable="true"]:focus')) return;
+      if (starting || syncJob) { scheduleAppUpdate(); return; }
+      reloading = true;
+      root.location.reload();
+    }, 1000);
+  }
+
+  function watchAppUpdates(container) {
+    let controller = container.controller;
+    function checkController() {
+      const next = container.controller;
+      if (next && controller && next !== controller) updatePending = true;
+      if (next) controller = next;
+      scheduleAppUpdate();
+    }
+    container.addEventListener('controllerchange', checkController);
+    root.addEventListener('pageshow', checkController);
+    document.addEventListener('visibilitychange', checkController);
+  }
+
+  function checkForReleases(reg) {
+    let lastCheck = Date.now();
+    function check(force) {
+      if (document.hidden || root.navigator.onLine === false || reg.installing || reg.waiting) return;
+      if (!force && Date.now() - lastCheck < 60000) return;
+      lastCheck = Date.now();
+      reg.update().catch(() => {}); // 通信に失敗しても今の版を使い続ける
+    }
+    root.addEventListener('online', () => check(true));
+    document.addEventListener('visibilitychange', () => check(false));
+    root.setInterval(() => check(false), 30 * 60 * 1000);
+  }
+
   function setupOffline() {
     const protocol = root.location.protocol;
     let container = null;
@@ -1412,6 +1459,7 @@
       setOffline({ state: 'unsupported-insecure' });
       return;
     }
+    watchAppUpdates(container);
     setOffline({ state: 'pending' });
     container.addEventListener('message', (event) => {
       const data = event.data;
@@ -1427,7 +1475,8 @@
         console.error(e);
       }
     }
-    container.register('sw.js').then((reg) => {
+    container.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+      checkForReleases(reg);
       watchInstall(reg, reg.installing || reg.waiting);
       reg.addEventListener('updatefound', () => watchInstall(reg, reg.installing));
       // 動き出したら今の版を問い合わせる（返事の offline-ready で「済」になる。返事がなければ準備中のまま）
