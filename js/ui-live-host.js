@@ -190,8 +190,8 @@
   const tune = [0, 7, 12, 7, 3, 10, 7, 5, 0, 7, 12, 15, 14, 10, 7, 5];
   const roots = [50, 46, 53, 48];
 
-  function unlockMusic() {
-    if (!musicOn) return;
+  function unlockMusic(forRank) {
+    if (!musicOn && !forRank) return;
     try {
       const Audio = root.AudioContext || root.webkitAudioContext;
       if (!Audio) return;
@@ -328,13 +328,20 @@
     // 書き込み直後に古い受信データで順位を出さない。
     const safe = L().safeRoom({ players, answers: { [q.id]: answers } });
     r.reviewData = { index: s.index, data: safe };
-    return L().leaderboard(L().applyScores(safe.players, q, safe.answers[q.id], s.startedAt, s.seconds)).slice(0, TOP);
+    const scored = L().applyScores(safe.players, q, safe.answers[q.id], s.startedAt, s.seconds);
+    return L().leaderboard(scored).map(row => ({ ...row, gain: scored[row.pid].lastPoints || 0 }));
   }
 
   // 答え合わせの得点を書く。失敗したら答え合わせの画面に「もう一度」を出す（lastQ は書いていないので、やり直せる）
   async function scoreReveal(r, q, s) {
     try {
-      r.topRows = await writeScores(r, q, s);
+      const board = await writeScores(r, q, s);
+      // 前問の全員分を残し、圏外からのランクインも比較する。
+      const previous = r.rankedIndex === s.index - 1 ? r.rankMap : null;
+      r.topRows = board.slice(0, TOP).map(row => ({
+        ...row, change: previous && previous.has(row.pid) ? previous.get(row.pid) - row.rank : null,
+      }));
+      r.rankMap = new Map(board.map(row => [row.pid, row.rank]));
       r.rankedIndex = s.index;
       r.ranksVisible = false;
       r.ranksAt = Date.now() + 5000;
@@ -846,19 +853,161 @@
     root.scrollTo(0, 0);
   }
 
+  let rankSound = false;
+  const rankAvatars = ['poyon', 'nyokki', 'mojari', 'purumo', 'mukuri'];
+
+  function rankNote(i) {
+    if (!rankSound || !audio || audio.state !== 'running') return;
+    try {
+      const start = audio.currentTime;
+      const notes = i === 0 ? [83, 86, 91] : [[83], [79], [74], [71], [67]][i];
+      notes.forEach((n, k) => tone(audio.destination, start + k * 0.13, n, 0.46, 0.16, 'triangle'));
+    } catch (e) { /* 効果音が使えなくても発表を続ける */ }
+  }
+
+  function rankNews(rows) {
+    const news = [];
+    const rise = rows.filter(x => x.change > 0).sort((a, b) => b.change - a.change)[0];
+    if (rise) news.push(rise.name + '、' + rise.change + 'つ順位を上げて' + rise.rank + '位に！');
+    if (rows.length > 1) {
+      const gap = rows[0].score - rows[1].score;
+      news.push(gap ? '1位と2位の差は' + gap.toLocaleString('ja-JP') + '点' : '同点で首位！');
+    }
+    return news.join('　 ') || (rows.length ? '現在のトップは ' + rows[0].name + '！' : '参加者はいません。');
+  }
+
+  // 固定の背景と装飾のみ。名前や点数は el の text で挿入する。
+  function rankArt(kind) {
+    const node = el('span', { class: 'rk-' + kind, 'aria-hidden': 'true' });
+    const art = {
+      lab: `<svg width="1440" height="810" viewBox="0 0 1440 810">
+<defs>
+<pattern id="rkl-grid" width="36" height="36" patternUnits="userSpaceOnUse"><path d="M36 0H0V36" stroke="#6cdde4" opacity=".16" fill="none"/></pattern>
+<linearGradient id="rkl-liquid" x2="0" y2="1"><stop stop-color="#3ff6cf"/><stop offset="1" stop-color="#138ab7"/></linearGradient>
+<radialGradient id="rkl-orb" cx=".32" cy=".24" r=".8"><stop stop-color="#c3fffc"/><stop offset=".48" stop-color="#4bdaca"/><stop offset="1" stop-color="#10899f"/></radialGradient>
+<g id="rkl-chem" stroke="#55cfdb" stroke-width="3" fill="none"><path d="M0 0l35-20 35 20v40L35 60 0 40ZM70 0l35-20 35 20v40l-35 20-35-20M35 60v40l-35 20-35-20V60L0 40M105-20v-40l35-20M140 40l35 20"/><g fill="#66e0d8"><circle r="6"/><circle cx="105" cy="-20" r="6"/><circle cx="35" cy="100" r="6"/><circle cx="140" cy="40" r="6"/></g></g>
+</defs>
+<rect width="1440" height="810" fill="url(#rkl-grid)"/>
+<g opacity=".34"><use href="#rkl-chem" transform="translate(25 122) rotate(-14)"/><use href="#rkl-chem" transform="translate(1302 419) rotate(-15)"/><use href="#rkl-chem" transform="translate(77 465) scale(.65)"/><use href="#rkl-chem" transform="translate(1150 53)"/></g>
+<g transform="translate(78 333) rotate(-14)" opacity=".85">
+<g stroke="#7af1ea" stroke-width="3.4" fill="none"><ellipse rx="90" ry="32"/><ellipse rx="90" ry="32" transform="rotate(60)"/><ellipse rx="90" ry="32" transform="rotate(120)"/></g>
+<circle r="19" fill="url(#rkl-orb)"/><g fill="#fff3a1"><circle cx="90" r="7"/><circle cx="-45" cy="-78" r="7"/><circle cx="-45" cy="78" r="7"/></g></g>
+<g transform="translate(1351 245) rotate(15)" stroke-linejoin="round" stroke-linecap="round">
+<path d="M-20-70V-22L-68 61Q-78 83-53 83H53Q78 83 68 61L20-22V-70Z" stroke="#a5f1ff" stroke-width="6" fill="#bbffff" fill-opacity=".12"/>
+<path d="M-37 25Q-16 13 5 22T38 27L60 65Q65 74 51 74H-51Q-65 74-60 65Z" fill="url(#rkl-liquid)"/>
+<path d="M-26-72H26" stroke="#c2faff" stroke-width="10"/><path d="M-9-53V-26M18 5h15M26 19h16M35 34h15" stroke="#a5f1ff" stroke-width="4"/>
+<g fill="#8effe6"><circle cy="-106" cx="-10" r="9"/><circle cy="-130" cx="12" r="5"/><circle cx="4" cy="-26" r="5"/><circle cy="3" cx="-6" r="9"/><circle cy="49" cx="-28" r="7"/><circle cy="60" cx="-8" r="4"/></g></g>
+<g transform="translate(88 617) rotate(32)" stroke-linecap="round">
+<path d="M-44-108C-44-32 44-41 44 5S-44 42-44 114M44-108C44-32-44-41-44 5S44 42 44 114" fill="none" stroke="#70e8e0" opacity=".75" stroke-width="7"/>
+<path d="M-40-94H40M-33-75H33M-23-55H23M-24-24H24M-39-5H39M-40 14H40M-26 33H26M-15 62H15M-33 82H33M-40 102H40" stroke="#7fbfff" opacity=".64" stroke-width="4"/></g>
+<g transform="translate(1348 593) rotate(16)" opacity=".9"><path d="M-60 50L0 0 60 50" fill="none" stroke="#95d1ee" stroke-width="14"/><circle r="35" fill="url(#rkl-orb)"/><circle cx="-60" cy="50" r="21" fill="#a6ccf7"/><circle cx="60" cy="50" r="21" fill="#a6ccf7"/></g>
+</svg>`,
+      trophy: `<svg width="80" height="86" viewBox="0 0 90 94"><defs><linearGradient id="rkl-cup"><stop stop-color="#ffae19"/><stop offset=".43" stop-color="#fff296"/><stop offset="1" stop-color="#f69a12"/></linearGradient></defs><path d="M23 20H8Q9 44 30 45M67 20H82Q81 44 60 45" stroke="#ffbd36" fill="none" stroke-width="7"/><path d="M19 12H71Q70 53 50 58V68L64 74V80H26V74L40 68V58Q20 53 19 12" fill="url(#rkl-cup)"/><path d="M19 12H71M26 80H64" stroke="#ffe894" stroke-width="7" stroke-linecap="round"/><path fill="#c67708" d="M45 20l4 9 11 1-8 7 2 11-9-6-9 6 2-11-8-7 11-1Z"/></svg>`,
+      crown: `<svg  width="67" viewBox="0 0 70 57"><path d="M5 14L23 25L35 6L47 25L65 14L57 45H13Z" fill="#ffca32" stroke="#fff2a0" stroke-width="3"/><path d="M15 51H55" stroke="#ffb31c" stroke-linecap="round" stroke-width="7"/><g fill="#fff1a2"><circle cx="5" cy="13" r="5"/><circle cx="35" cy="6" r="5"/><circle cx="65" cy="13" r="5"/></g><path d="M35 24l6 8-6 8-6-8Z" fill="#f05a4a"/></svg>`,
+      flask: `<svg width="28" height="31" viewBox="0 0 24 26"><path d="M8 2h8m-6 0v8L3 21q-1 3 3 3h12q4 0 3-3L14 10V2" stroke="white" fill="none" stroke-width="2.2" stroke-linecap="round"/><path d="M9 14h6l4 8H5z" fill="#67ebc5"/></svg>`,
+    };
+    node.innerHTML = art[kind];
+    return node;
+  }
+
   function rankingCard(r) {
     const i = r.data.state.index;
+    const rows = r.topRows;
     const last = i + 1 >= r.questions.length;
-    return card([
-      el('p', { class: 'live-count', text: '第 ' + (i + 1) + ' 問終了　／　全 ' + r.questions.length + ' 問' }),
-      cardTitle('総合ランキング　上位 5 人'),
-      r.topRows.length ? rankTable(r.topRows) : el('p', { text: '参加者はいません。' }),
-      errorLine(r.error),
-      el('div', { class: 'btn-row' }, [
-        button('答え合わせに戻る', () => showRanks(r, false), '', { disabled: r.busy }),
-        button(last ? '最終結果を見る' : '次の問題', () => act('next'), 'btn-primary', { disabled: r.busy }),
+    const flash = el('div', { class: 'rk-flash', 'aria-live': 'polite' });
+    const party = el('div', { class: 'rk-party', 'aria-hidden': 'true' });
+    const slots = rows.map((x, pos) => {
+      const shift = x.change == null || x.change === 0 ? '―' :
+        (x.change > 0 ? '▲ ' : '▼ ') + Math.abs(x.change);
+      return el('li', { class: 'rk-slot' }, [
+        el('div', { class: 'rk-row' + (x.rank === 1 ? ' gold' : '') }, [
+          x.rank === 1 ? rankArt('crown') : null,
+          el('div', { class: 'rk-rank' }, [String(x.rank), el('small', { text: '位' })]),
+          el('img', { src: 'assets/avatars/jump/' + rankAvatars[pos] + '.png', alt: '' }),
+          el('span', { class: 'rk-name' + (Array.from(x.name).length > 8 ? ' long' : ''), text: x.name }),
+          el('span', { class: 'rk-shift' + (x.change > 0 ? ' rise' : ''), text: shift }),
+          el('span', { class: 'rk-gain', text: '+ ' + x.gain.toLocaleString('ja-JP') }),
+          el('span', { class: 'rk-total' }, [x.score.toLocaleString('ja-JP'), el('small', { text: '点' })]),
+        ]),
+      ]);
+    });
+    const effects = button('', () => {
+      rankSound = !rankSound;
+      if (rankSound) {
+        unlockMusic(true);
+        rankNote(2);
+      }
+      updateSound();
+    });
+    function updateSound() {
+      effects.textContent = '♪　効果音 ' + (rankSound ? 'オン' : 'オフ');
+      effects.setAttribute('aria-pressed', String(rankSound));
+    }
+    updateSound();
+    const reduced = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const replay = button('もう一度発表', () => playing ? finish() : announce());
+    const back = button('答え合わせに戻る', () => showRanks(r, false), 'rk-back');
+    const next = button(last ? '最終結果を見る' : '次の問題', () => { finish(); act('next'); }, 'rk-next');
+    const error = errorLine('');
+    const panel = el('div', { class: 'rk-stage' }, [
+      rankArt('lab'), party,
+      el('div', { class: 'rk-header' }, [
+        el('div', null, [rankArt('flask'), '理科クエスト', el('small', { text: 'ライブクイズ' })]),
+        el('div', { text: '第 ' + (i + 1) + ' 問終了　／　全 ' + r.questions.length + ' 問　　参加者 ' + r.rankMap.size + ' 人' }),
       ]),
-    ], 'live-board');
+      el('h2', null, [rankArt('trophy'), '総合ランキング', el('em', { text: 'TOP 5' })]),
+      el('div', { class: 'rk-board' }, [
+        el('div', { class: 'rk-labels' }, ['順位', '', 'ニックネーム', '順位の変化', '今回の得点', '合計得点'].map(t => el('span', { text: t }))),
+        el('ol', null, slots), flash,
+      ]),
+      error,
+      el('div', { class: 'rk-footer' }, [back, effects, replay, next]),
+    ]);
+    const timers = [];
+    let playing = false;
+    function stop() {
+      timers.splice(0).forEach(clearTimeout);
+      playing = false;
+    }
+    function finish() {
+      stop();
+      slots.forEach(slot => slot.classList.remove('waiting'));
+      replay.textContent = 'もう一度発表';
+      flash.textContent = rankNews(rows);
+    }
+    function announce() {
+      stop();
+      party.replaceChildren();
+      if (!rows.length || reduced) { finish(); return; }
+      playing = true;
+      replay.textContent = '全員を表示';
+      flash.textContent = rows[rows.length - 1].rank > 1 ? rows[rows.length - 1].rank + ' 位から順に発表します' : '第 1 位は…';
+      slots.forEach(slot => slot.classList.add('waiting'));
+      const ranks = [...new Set(rows.map(x => x.rank))].reverse();
+      ranks.forEach((rank, k) => {
+        timers.push(setTimeout(() => {
+          rows.forEach((x, n) => { if (x.rank === rank) slots[n].classList.remove('waiting'); });
+          rankNote(rank - 1);
+          if (rank === 1) {
+            finish();
+            for (let n = 0; n < 78; n++) {
+              const piece = el('i');
+              piece.style.left = (n % 2 ? 100 - Math.random() * 12 : Math.random() * 12) + '%';
+              piece.style.top = (12 + Math.random() * 73) + '%';
+              piece.style.transform = 'rotate(' + Math.random() * 180 + 'deg)';
+              party.append(piece);
+            }
+          } else if (k === ranks.length - 2) flash.textContent = '第 1 位は…';
+        }, 350 + k * 650 + (rank === 1 && k ? 550 : 0)));
+      });
+    }
+    function update() {
+      back.disabled = next.disabled = replay.disabled = r.busy;
+      error.textContent = r.error || (r.conn === 'gave-up' ? r.connError : r.conn === 'reconnecting' ? RECONNECTING : '');
+    }
+    update();
+    announce();
+    return { panel, stop, update, index: i, room: r };
   }
 
   function podium(rows) {
@@ -1023,7 +1172,6 @@
         : el('p', { class: 'muted live-room-line' }, ['部屋コード ', el('span', { 'data-no-ruby': true, text: r.code }), '・' + players]);
     let body;
     if (phase === 'show') body = showCard(r);
-    else if (phase === 'reveal') body = rankingCard(r);
     else if (phase === 'ended') body = endedCard(r, ctx);
     else body = lobbyCard(r);
     return [head, connLine(r), phase === 'ended' ? null : musicButton(r), body];
@@ -1038,6 +1186,7 @@
     const isCurrent = () => mine === renderSeq && ctx.state.screen === 'live-host' && !!ctx.state.teacherUnlocked;
 
     let previousPhase = null;
+    let ranking = null;
     function paint() {
       if (!isCurrent()) return;
       syncMusic(room);
@@ -1045,8 +1194,20 @@
       const phase = room && room.data ? room.data.state.phase : null;
       const y = phase && phase !== previousPhase ? 0 : root.scrollY;
       previousPhase = phase;
-      const reviewing = phase === 'reveal' && !room.gone &&
-        !(room.ranksVisible && room.rankedIndex === room.data.state.index);
+      const reviewing = phase === 'reveal' && !room.gone;
+      // 配信のたびに発表を最初から再生しない。
+      if (reviewing && room.ranksVisible && room.rankedIndex === room.data.state.index) {
+        if (ranking && ranking.room === room && ranking.index === room.rankedIndex) {
+          ranking.update();
+          return;
+        }
+        if (ranking) ranking.stop();
+        ranking = rankingCard(room);
+        section.replaceChildren(ranking.panel);
+        root.scrollTo(0, 0);
+        return;
+      }
+      if (ranking) { ranking.stop(); ranking = null; }
       const children = reviewing ? [] : [H.topBar('ライブクイズ（先生）', '先生画面', () => ctx.go('teacher'))];
       if (reviewing) {
         children.push(revealCard(room, ctx));
@@ -1068,6 +1229,7 @@
 
     // 画面を離れたら受信と時計を止める（部屋はそのまま。戻ってきたらつなぎ直す）
     return function cleanup() {
+      if (ranking) ranking.stop();
       stopMusic();
       if (ticker) { clearInterval(ticker); ticker = null; }
       stopWatch(room);
