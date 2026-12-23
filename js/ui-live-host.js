@@ -183,14 +183,98 @@
     return Math.max(0, Math.ceil(s.seconds - (serverNow(r) - s.startedAt) / 1000));
   }
 
+  // 先生の端末だけで鳴らす。受信で画面が何度描き直されても再生位置はサーバー時刻に合わせる。
+  let musicOn = true;
+  let audio = null;
+  let track = null;
+  const tune = [0, 7, 12, 7, 3, 10, 7, 5, 0, 7, 12, 15, 14, 10, 7, 5];
+  const roots = [50, 46, 53, 48];
+
+  function unlockMusic() {
+    if (!musicOn) return;
+    try {
+      const Audio = root.AudioContext || root.webkitAudioContext;
+      if (!Audio) return;
+      if (!audio || audio.state === 'closed') audio = new Audio();
+      if (audio.state !== 'running') audio.resume().catch(() => {});
+    } catch (e) { /* 音が使えなくても進行する */ }
+  }
+
+  function stopMusic() {
+    if (!track) return;
+    track.bus.disconnect();
+    track = null;
+  }
+
+  function tone(bus, at, midi, length, level, type) {
+    const osc = audio.createOscillator();
+    const env = audio.createGain();
+    osc.type = type;
+    osc.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
+    env.gain.setValueAtTime(0, at);
+    env.gain.linearRampToValueAtTime(level, at + 0.008);
+    env.gain.exponentialRampToValueAtTime(0.0001, at + length);
+    osc.connect(env);
+    env.connect(bus);
+    osc.start(at);
+    osc.stop(at + length);
+  }
+
+  function syncMusic(r) {
+    const s = r && r.data && r.data.state;
+    if (!musicOn || !audio || audio.state !== 'running' || !s || r.gone || s.phase !== 'show' ||
+        r.closing || typeof s.startedAt !== 'number') return stopMusic();
+    const elapsed = (serverNow(r) - s.startedAt) / 1000;
+    if (elapsed >= s.seconds) return stopMusic();
+    try {
+      if (!track || track.room !== r || track.start !== s.startedAt || track.index !== s.index) {
+        stopMusic();
+        const bus = audio.createGain();
+        bus.connect(audio.destination);
+        track = { room: r, start: s.startedAt, index: s.index, bus, beat: 0, time: 0 };
+      }
+      // 10・20・30・60 秒の各制限に合わせ、最後の 5 秒は短い音で刻む。
+      const normal = s.seconds <= 10 ? 0.2 : s.seconds <= 20 ? 0.25 : s.seconds <= 30 ? 0.3125 : 1 / 3;
+      while (track.time < Math.min(s.seconds, elapsed + 0.55)) {
+        const t = track.time;
+        const fast = t >= s.seconds - 5 - 0.001;
+        const step = fast ? 1 / 6 : normal;
+        const i = track.beat++;
+        track.time += step;
+        if (t < elapsed - 0.06 || s.seconds - t < 0.05) continue;
+        const at = audio.currentTime + Math.max(0, t - elapsed);
+        const base = roots[Math.floor(i / 8) % roots.length];
+        const len = Math.min(step * 1.45, s.seconds - Math.max(t, elapsed));
+        if (len <= 0.01) continue;
+        tone(track.bus, at, base + 12 + tune[i % tune.length], len, i % 2 ? 0.046 : 0.075, 'triangle');
+        if (i % 2 === 0) tone(track.bus, at, base - 12, len, 0.105, 'sine');
+        if (fast && i % 3 === 0) tone(track.bus, at, 88, Math.min(len, 0.09), 0.036, 'sine');
+      }
+    } catch (e) { stopMusic(); }
+  }
+
+  function musicButton(r) {
+    return button('出題中の音楽 ' + (musicOn ? 'オン' : 'オフ'), () => {
+      musicOn = !musicOn;
+      if (musicOn) unlockMusic();
+      syncMusic(r);
+      repaint();
+    }, 'live-music', { 'aria-pressed': String(musicOn) });
+  }
+
   function tick() {
     const r = room;
     if (!r || !r.data || r.gone || !active || !active.isCurrent()) return;
     const s = r.data.state;
+    syncMusic(r);
+    if (s.phase === 'reveal' && r.ranksAt && r.rankedIndex === s.index && !r.busy && Date.now() >= r.ranksAt) {
+      showRanks(r, true);
+    }
     if (s.phase !== 'show') return;
     const left = remaining(r, s);
     if (r.timerNode) {
       r.timerNode.textContent = String(left);
+      if (r.timeBar) r.timeBar.value = left;
       r.timerNode.classList.toggle('is-low', left <= 5);
     }
     // 時間切れで自動的に答え合わせ（1 問につき 1 回だけ試す）
@@ -224,12 +308,18 @@
       }
     }
     if (r.scoreFail && r.scoreFail.index === s.index) r.scoreFail = null;
+    // 書き込み直後に古い受信データで順位を出さない。
+    const safe = L().safeRoom({ players, answers: { [q.id]: answers } });
+    return L().leaderboard(L().applyScores(safe.players, q, safe.answers[q.id], s.startedAt, s.seconds)).slice(0, TOP);
   }
 
   // 答え合わせの得点を書く。失敗したら答え合わせの画面に「もう一度」を出す（lastQ は書いていないので、やり直せる）
   async function scoreReveal(r, q, s) {
     try {
-      await writeScores(r, q, s);
+      r.topRows = await writeScores(r, q, s);
+      r.rankedIndex = s.index;
+      r.ranksVisible = false;
+      r.ranksAt = Date.now() + 5000;
     } catch (e) {
       r.scoreFail = { index: s.index, message: e && e.message ? e.message : String(e) };
     }
@@ -256,6 +346,9 @@
   async function act(kind) {
     const r = room;
     if (!r || !r.data || r.busy) return;
+    if (kind === 'start' || kind === 'next') unlockMusic();
+    r.closing = kind === 'reveal' || kind === 'end';
+    if (r.closing) stopMusic();
     r.busy = true;
     repaint();
     try {
@@ -274,6 +367,7 @@
     } catch (e) {
       r.error = e && e.message ? e.message : String(e);
     } finally {
+      r.closing = false;
       r.busy = false;
       repaint();
     }
@@ -626,7 +720,7 @@
     if (L().kindOf(q) === 'text' || q.options.length === 0 || L().isFigurePick(q)) return null;
     return el('div', { class: 'live-options' }, q.options.map((o, i) => el('div', {
       class: 'live-opt ' + OPT_CLASSES[i % OPT_CLASSES.length],
-    }, [el('span', { class: 'live-opt-label', text: LABELS[i] || '' }), el('span', { text: plain(o.text) })])));
+    }, [el('span', { class: 'live-opt-label', text: ['●', '◆', '▲', '■'][i % 4] + ' ' + (LABELS[i] || '') }), el('span', { text: plain(o.text) })])));
   }
 
   // 問題文の上の小さな印（choice は印なし）
@@ -686,11 +780,11 @@
     const qr = qrBox(r);
     return card([
       cardTitle('ロビー' + (d.meta.title ? '（' + d.meta.title + '）' : '')),
-      qr,
+      el('div', { class: 'live-invite' }, [qr, el('div', null, [
+        el('strong', { text: '参加コード' }), codeBox(r),
+      ])]),
       qr ? el('p', { class: 'live-qr-note', text: 'タブレットのカメラでこの QR コードを読むと参加できます。' }) : null,
       qr && !shareable() ? el('p', { class: 'caution', text: UNSHAREABLE }) : null,
-      el('p', { text: '部屋コード' }),
-      codeBox(r),
       el('p', { text: '生徒はホームの『ライブクイズに参加』でこのコードを入れるか、「QR コードを読む」で読みます。' }),
       el('p', { class: 'live-joined', text: '参加者 ' + names.length + ' 人（' + r.questions.length + ' 問・1 問 ' + d.state.seconds + ' 秒）' }),
       names.length > 0 ? el('ul', { class: 'live-players' }, names) : el('p', { class: 'muted', text: 'まだだれも参加していません。' }),
@@ -714,6 +808,7 @@
     return card([
       smallCode(r),
       el('div', { class: 'live-head' }, [questionHead(r, s), el('p', { class: 'live-timer', 'aria-label': '残り時間（秒）' }, [r.timerNode, el('span', { class: 'live-timer-unit', text: '秒' })])]),
+      r.timeBar = el('progress', { class: 'live-clock', max: s.seconds, value: left, 'aria-label': '残り時間（秒）' }),
       kindMark(q),
       el('p', { class: 'live-question', text: plain(q.prompt) }),
       q.figure ? figureBox(q.figure) : null,
@@ -725,6 +820,37 @@
         button('ここで終わる', () => act('end'), '', { disabled: r.busy }),
       ]),
     ]);
+  }
+
+  function showRanks(r, visible) {
+    r.ranksVisible = visible;
+    r.ranksAt = null;
+    repaint();
+    root.scrollTo(0, 0);
+  }
+
+  function rankingCard(r) {
+    const i = r.data.state.index;
+    const last = i + 1 >= r.questions.length;
+    return card([
+      el('p', { class: 'live-count', text: '第 ' + (i + 1) + ' 問終了　／　全 ' + r.questions.length + ' 問' }),
+      cardTitle('総合ランキング　上位 5 人'),
+      r.topRows.length ? rankTable(r.topRows) : el('p', { text: '参加者はいません。' }),
+      errorLine(r.error),
+      el('div', { class: 'btn-row' }, [
+        button('答え合わせに戻る', () => showRanks(r, false), '', { disabled: r.busy }),
+        button(last ? '最終結果を見る' : '次の問題', () => act('next'), 'btn-primary', { disabled: r.busy }),
+      ]),
+    ], 'live-board');
+  }
+
+  function podium(rows) {
+    return el('div', { class: 'live-podium' }, rows.slice(0, 3).map((p) =>
+      el('div', { class: 'live-place place-' + p.rank }, [
+        el('strong', { text: p.rank + ' 位' }),
+        el('span', { 'data-no-ruby': true, text: p.name }),
+        el('span', { text: p.score + ' 点' }),
+      ])));
   }
 
   function revealCard(r) {
@@ -758,7 +884,7 @@
         rows.length > 0 ? el('ul', { class: 'live-groups' }, rows) : el('p', { class: 'muted', text: 'だれも答えていません。' }),
       ]);
     }
-    const last = s.index + 1 >= r.questions.length;
+    const ready = r.rankedIndex === s.index;
     const fail = r.scoreFail && r.scoreFail.index === s.index ? r.scoreFail : null;
     return card([
       smallCode(r),
@@ -768,13 +894,13 @@
       q.figure ? figureBox(q.figure, figurePick ? { highlightRegion: q.answer } : {}) : null,
       spread,
       el('p', { class: 'live-answer', text: '正解: ' + rightText(q) + '（正解 ' + t.correctCount + ' / ' + t.total + ' 人）' }),
-      el('h3', { class: 'live-sub', text: '上位 ' + TOP + ' 人' }),
-      rankTable(L().leaderboard(d.players).slice(0, TOP)),
       fail ? errorLine(fail.message + '。「もう一度」を押してください。') : null,
       errorLine(r.error),
+      r.ranksAt && ready ? el('p', { class: 'muted', text: 'このあと上位 5 人を表示します。' }) : null,
       el('div', { class: 'btn-row' }, [
-        fail ? button('もう一度', retryScores, 'btn-primary', { disabled: r.busy }) : null,
-        button(last ? '結果を見る' : '次の問題', () => act('next'), fail ? '' : 'btn-primary', { disabled: r.busy }),
+        fail || (!ready && !r.busy) ? button('もう一度', retryScores, 'btn-primary', { disabled: r.busy })
+          : button(ready ? 'ランキングを見る' : '集計中…', () => showRanks(r, true), 'btn-primary', { disabled: r.busy || !ready }),
+        ready && r.ranksAt ? button('正解を表示したままにする', () => showRanks(r, false)) : null,
       ]),
     ]);
   }
@@ -795,6 +921,7 @@
     const now = new Date();
     return card([
       cardTitle('最終結果' + (r.data.meta.title ? '（' + r.data.meta.title + '）' : '')),
+      podium(rows),
       rows.length > 0 ? rankTable(rows) : el('p', { class: 'muted', text: '参加者はいませんでした。' }),
       errorLine(r.error),
       el('div', { class: 'btn-row' }, [
@@ -823,10 +950,10 @@
         : el('p', { class: 'muted live-room-line' }, ['部屋コード ', el('span', { 'data-no-ruby': true, text: r.code }), '・' + players]);
     let body;
     if (phase === 'show') body = showCard(r);
-    else if (phase === 'reveal') body = revealCard(r);
+    else if (phase === 'reveal') body = r.ranksVisible && r.rankedIndex === r.data.state.index ? rankingCard(r) : revealCard(r);
     else if (phase === 'ended') body = endedCard(r, ctx);
     else body = lobbyCard(r);
-    return [head, connLine(r), body];
+    return [head, connLine(r), phase === 'ended' ? null : musicButton(r), body];
   }
 
   // ---- 画面 ----
@@ -837,9 +964,14 @@
     const mine = ++renderSeq;
     const isCurrent = () => mine === renderSeq && ctx.state.screen === 'live-host' && !!ctx.state.teacherUnlocked;
 
+    let previousPhase = null;
     function paint() {
       if (!isCurrent()) return;
-      const y = root.scrollY;
+      syncMusic(room);
+      // 回答数の更新では位置を保ち、次の画面では先頭から見せる。
+      const phase = room && room.data ? room.data.state.phase : null;
+      const y = phase && phase !== previousPhase ? 0 : root.scrollY;
+      previousPhase = phase;
       const children = [H.topBar('ライブクイズ（先生）', '先生画面', () => ctx.go('teacher'))];
       if (room) {
         children.push(...roomView(room, ctx));
@@ -859,6 +991,7 @@
 
     // 画面を離れたら受信と時計を止める（部屋はそのまま。戻ってきたらつなぎ直す）
     return function cleanup() {
+      stopMusic();
       if (ticker) { clearInterval(ticker); ticker = null; }
       stopWatch(room);
       if (room) room.timerNode = null;
