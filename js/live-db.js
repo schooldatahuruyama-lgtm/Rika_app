@@ -77,21 +77,33 @@
       return base + '/' + splitPath(path).map(encodeURIComponent).join('/') + '.json';
     }
 
-    async function request(method, path, data) {
+    function transient(message) {
+      return Object.assign(new Error(message), { transient: true });
+    }
+
+    async function request(method, path, data, timeoutMs) {
       if (!fetchImpl) throw new Error(MSG.noFetch);
       const init = { method };
       if (data !== undefined) init.body = JSON.stringify(data);
       let res;
-      try {
-        res = await fetchImpl(urlOf(path), init);
-      } catch (e) {
-        throw new Error(MSG.network);
-      }
       let text = '';
       let textOk = true;
-      try { text = await res.text(); } catch (e) { textOk = false; }
+      const controller = timeoutMs && typeof AbortController === 'function' ? new AbortController() : null;
+      if (controller) init.signal = controller.signal;
+      const timeout = controller ? setTimer(() => controller.abort(), timeoutMs) : null;
+      try {
+        res = await fetchImpl(urlOf(path), init);
+        try { text = await res.text(); } catch (e) { textOk = false; }
+      } catch (e) {
+        throw transient(MSG.network);
+      } finally {
+        if (timeout !== null) clearTimer(timeout);
+      }
       if (res.status === 403 || res.status === 401) throw new Error(MSG.denied);
       if (!res.ok || res.status >= 400) {
+        if (res.status === 408 || res.status === 429 || res.status >= 500) {
+          throw transient('通信が混み合っています（' + res.status + '）。少し待って再度参加してください。');
+        }
         let detail = '';
         try { const v = JSON.parse(text); if (v && typeof v.error === 'string') detail = ': ' + v.error; } catch (e) { /* JSON でない */ }
         throw new Error('通信できませんでした（' + res.status + detail + '）');
@@ -99,16 +111,16 @@
       // GET は本文が答えそのもの。読めない・JSON でない本文は「データなし（null）」と区別して失敗にする
       // （正常な「データなし」は本文 'null'）。書きこみ（PUT・PATCH・DELETE）は届いているので、本文が読めなくても null
       if (method === 'GET') {
-        if (!textOk) throw new Error(MSG.badBody);
-        try { return JSON.parse(text); } catch (e) { throw new Error(MSG.badBody); }
+        if (!textOk) throw transient(MSG.badBody);
+        try { return JSON.parse(text); } catch (e) { throw transient(MSG.badBody); }
       }
       if (!text) return null;
       try { return JSON.parse(text); } catch (e) { return null; }
     }
 
-    const put = (path, data) => request('PUT', path, data);
+    const put = (path, data, timeoutMs) => request('PUT', path, data, timeoutMs);
     const patch = (path, data) => request('PATCH', path, data);
-    const get = (path) => request('GET', path);
+    const get = (path, timeoutMs) => request('GET', path, undefined, timeoutMs);
     const remove = (path) => request('DELETE', path);
 
     // path の下を受信しつづけ、変わるたびに最新の全体を onData に渡す。戻り値の stop() で止める
@@ -216,7 +228,7 @@
       const path = 'rooms/_time/' + id;
       try {
         const t0 = now();
-        const server = await put(path, { '.sv': 'timestamp' });
+        const server = await put(path, { '.sv': 'timestamp' }, 5000);
         const t1 = now();
         remove(path).catch(() => {});   // 片づけ（失敗しても困らない）
         if (typeof server !== 'number' || !Number.isFinite(server)) return 0;
