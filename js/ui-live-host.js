@@ -423,6 +423,23 @@
     repaint();
   }
 
+  function randomOrderField(id) {
+    const box = el('input', { type: 'checkbox', id, class: 'live-random-order', checked: sel.randomOrder, disabled: creating });
+    box.addEventListener('change', () => {
+      sel.randomOrder = box.checked;
+      // 画面を描き直さず、問題選択と部屋作成の両方に反映する。
+      box.ownerDocument.querySelectorAll('#screen-live-host .live-random-order').forEach((input) => {
+        input.checked = sel.randomOrder;
+      });
+    });
+    return el('label', { class: 'author-check' }, [
+      box, el('span', null, [
+        el('strong', { text: 'ランダム出題' }),
+        el('br'), el('span', { class: 'muted', text: '部屋を作るたびに、選んだ問題の順番をシャッフルします。' }),
+      ]),
+    ]);
+  }
+
   function pickCard(ctx) {
     const units = RQ.units.list(ctx.reg, ctx.curriculum).filter((u) => u.ready);
     if (!sel.unitId || !units.some((u) => u.id === sel.unitId)) {
@@ -447,6 +464,7 @@
 
     return card([
       cardTitle('2. 問題を選ぶ'),
+      randomOrderField('live-pick-order'),
       el('label', { class: 'field-label', for: 'live-unit', text: '単元' }),
       units.length > 0 ? select : el('p', { class: 'muted', text: '教材がありません。' }),
       el('p', { class: 'muted', text: 'ステージを選ぶと、その選択式の問題（図から選ぶ問題もふくむ）と、空欄が 1 つの穴埋めの問題（記述）が入ります（線を引く問題・動かす問題と、長い問題は入りません）。' }),
@@ -547,11 +565,6 @@
       ]),
       button('消す', () => { sel.questions = sel.questions.filter((x) => x.id !== q.id); repaint(); }),
     ]));
-    const order = el('select', { class: 'text-input author-select', id: 'live-order', disabled: creating }, [
-      el('option', { value: 'list', text: '一覧の順', selected: !sel.randomOrder }),
-      el('option', { value: 'random', text: 'ランダム（部屋ごとにシャッフル）', selected: sel.randomOrder }),
-    ]);
-    order.addEventListener('change', () => { sel.randomOrder = order.value === 'random'; });
     const seconds = el('select', { class: 'text-input author-select', id: 'live-seconds' },
       SECONDS.map((n) => el('option', { value: String(n), text: n + ' 秒', selected: n === sel.seconds })));
     seconds.addEventListener('change', () => { sel.seconds = Number(seconds.value); });
@@ -559,9 +572,9 @@
     title.addEventListener('input', () => { sel.title = title.value; });
     return card([
       cardTitle('3. 選んだ問題（' + sel.questions.length + ' 問）'),
+      randomOrderField('live-order'),
       items.length > 0 ? el('ol', { class: 'live-picked-list' }, items) : el('p', { class: 'muted', text: 'まだ選んでいません。' }),
       el('div', { class: 'author-form' }, [
-        el('label', { class: 'author-field' }, [el('span', { class: 'field-label', text: '出題順' }), order]),
         el('label', { class: 'author-field' }, [el('span', { class: 'field-label', text: '1 問の秒数' }), seconds]),
         el('label', { class: 'author-field' }, [el('span', { class: 'field-label', text: '題名（なくてもよい）' }), title]),
       ]),
