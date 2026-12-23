@@ -867,4 +867,6 @@
 
   RQ.ui.screens['live-host'] = renderLiveHost;
   RQ.ui.renderLiveHost = renderLiveHost;
+  // 先生が画面を離れても部屋の操作に必要な情報はこのページだけにある。
+  RQ.ui.hasLiveRoom = () => creating || !!(room && !room.gone);
 })(typeof globalThis !== 'undefined' ? globalThis : this);
