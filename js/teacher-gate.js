@@ -3,7 +3,7 @@
 //
 // 初期パスコード: js/config.js の teacher.passcode（{ algo: 'fnv', salt, hash }。tools/teacher-passcode.js で作る）。
 //   端末に保存データがなければ、これと照合する。生徒が決める画面はない。
-// 保存データ（キー rika-quest:teacher）= 端末の上書き: { algo: 'sha256' | 'fnv', salt, hash, failed, lockUntil, source? }
+// 保存データ（キー rika-quest:teacher）= 端末の上書き: { resetVersion, algo: 'sha256' | 'fnv', salt, hash, failed, lockUntil, source? }
 //   先生画面の「パスコードを変える」で作る。あればこちらを優先する。「すべて削除」で消えると初期パスコードに戻る。
 //   source: 'default' は、初期パスコードのまま失敗回数・ロックだけを残したもの（照合には config の初期パスコードを使う）。
 //   algo は hash を作った方式。照合のときも同じ方式で作る。
@@ -43,6 +43,8 @@
   'use strict';
 
   const KEY = 'rika-quest:teacher';
+  // 一斉リセット前の設定・ロックは読み込まない。更新後の変更は同じキーに新しい版で保存する。
+  const RESET_VERSION = 1;
   const MAX_FAILURES = 5;
   const LOCK_MS = 60 * 1000;
   const ALGOS = ['sha256', 'fnv'];
@@ -144,7 +146,8 @@
     try {
       const raw = storage && typeof storage.getItem === 'function' ? storage.getItem(KEY) : null;
       if (raw === null || raw === undefined) return null;
-      return normalize(JSON.parse(raw));
+      const saved = JSON.parse(raw);
+      return saved && saved.resetVersion === RESET_VERSION ? normalize(saved) : null;
     } catch (e) {
       return null;
     }
@@ -154,7 +157,7 @@
     const d = normalize(data);
     if (!d) return false;
     try {
-      storage.setItem(KEY, JSON.stringify(d));
+      storage.setItem(KEY, JSON.stringify({ ...d, resetVersion: RESET_VERSION }));
       return true;
     } catch (e) {
       return false;
