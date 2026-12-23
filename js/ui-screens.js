@@ -520,15 +520,25 @@
     const current = ctx.unitId;
     const rec = ctx.record;
 
-    GRADE_ORDER.forEach((grade) => {
-      const inGrade = items.filter((x) => x.grade === grade);
-      if (inGrade.length === 0) return;
-      const list = el('ul', { class: 'unit-list' });
-      inGrade.forEach((item) => list.append(el('li', {}, unitButton(ctx, rec, item, item.id === current))));
-      section.append(card([cardTitle(gradeLabel(ctx, grade)), list]));
-    });
+    const grades = GRADE_ORDER.filter(g => items.some(x => x.grade === g));
+    const body = el('div', { class: 'rq-board' });
+    const grade = items.find(x => x.id === current)?.grade;
+    section.append(switcher('学年', grades.map(g => gradeLabel(ctx, g)), Math.max(0, grades.indexOf(grade)), i => {
+      const units = items.filter(x => x.grade === grades[i]);
+      body.replaceChildren(el('ul', { class: 'unit-list' }, units.map(item =>
+        el('li', null, unitButton(ctx, rec, item, item.id === current)))));
+    }), body);
+  }
 
-    section.append(button('ホームへ', () => ctx.go('home'), 'btn-block'));
+  function switcher(label, names, initial, show) {
+    const row = el('div', { class: 'rq-switch', role: 'group', 'aria-label': label });
+    function select(index) {
+      Array.from(row.children).forEach((item, i) => item.setAttribute('aria-pressed', String(index === i)));
+      show(index);
+    }
+    names.forEach((name, i) => row.append(button(name, () => select(i))));
+    if (names.length) select(initial);
+    return row;
   }
 
   // 単元 1 つのボタン（先生の絵、単元名、分野とクリア数か「準備中」、いまの単元の印）
@@ -599,7 +609,7 @@
     return icon;
   }
 
-  function mapStep(ctx, stage, previous, free, quest, teacher) {
+  function mapStep(ctx, stage, previous, free, quest) {
     const st = RQ.record.stageState(ctx.record, stage.id);
     const unlocked = RQ.recommend.isUnlocked(ctx.reg, ctx.record, stage.id);
     const current = unlocked && quest && quest.kind === 'stage' && quest.stageId === stage.id;
@@ -623,6 +633,7 @@
       detail = el('span', { class: 'node-meta', text: status === 'inprogress' ? '途中　・　' + minutes : minutes });
     }
     const label = el('span', { class: 'node-label' }, [
+      prompt ? el('span', { class: 'node-prompt', text: prompt }) : null,
       el('span', { class: 'node-title', text: parts ? parts[1] + parts[2] : stage.title }),
       parts ? el('span', { class: 'node-meta', text: parts[3] }) : null,
       detail,
@@ -634,14 +645,10 @@
         unlocked ? STATUS_LABEL[status] + '、星 ' + st.stars + ' つ' : hint].filter(Boolean).join('、'),
       onclick: unlocked ? () => ctx.go('stage', { stageId: stage.id }) : null,
     }, [
-      el('span', { class: 'node-marker' }, [
-        prompt ? el('span', { class: 'node-prompt', text: prompt }) : null,
-        el('span', { class: 'node-circle' }, mapIcon(icon)),
-      ]),
-      teacher ? el('img', { class: 'map-teacher', src: teacher.image, alt: '', draggable: 'false' }) : null,
+      el('span', { class: 'node-circle' }, mapIcon(icon)),
       label,
     ]);
-    return el('li', { class: 'map-step is-' + status + (teacher ? ' with-teacher' : '') }, node);
+    return el('li', { class: 'map-step is-' + status }, node);
   }
 
   function mapArea(ctx, unit, area, index, total, quest) {
@@ -655,7 +662,7 @@
     const box = el('div', { class: 'map-area' }, [
       el('h2', { class: 'map-area-head', tabindex: '-1' }, [
         el('span', {}, [
-          el('small', { text: unit.title + '　／　領域 ' + (index + 1) + ' / ' + total }),
+          el('small', { text: '領域 ' + (index + 1) + ' / ' + total }),
           el('span', { text: area.title }),
         ]),
         basic.length ? el('span', { class: 'map-count' }, [
@@ -664,15 +671,13 @@
       ]),
     ]);
     if (basic.length) {
-      const teacher = RQ.mascot.forUnit(unit);
-      const teacherIndex = basic.length > 1 ? 1 : 0;
       box.append(el('ol', { class: 'map-path', 'aria-label': '基本' }, basic.map((stage, i) =>
-        mapStep(ctx, stage, basic[i - 1], false, quest, i === teacherIndex ? teacher : null))));
+        mapStep(ctx, stage, basic[i - 1], false, quest))));
     }
     if (free.length) {
       box.append(el('h3', { class: 'map-divider', text: 'いつでも練習' }),
         el('ul', { class: 'map-path map-practice' }, free.map((stage) =>
-          mapStep(ctx, stage, null, true, quest, null))));
+          mapStep(ctx, stage, null, true, quest))));
     }
     if (!basic.length && !free.length) box.append(el('p', { class: 'muted', text: '準備中' }));
     return box;
@@ -690,48 +695,42 @@
     }
     const areas = areasInOrder(unit);
     const quest = RQ.recommend.todayQuest(ctx.reg, ctx.record, unit.id, ctx.now(), ctx.config);
-    const menu = el('dialog', { class: 'confirm-dialog stack', 'aria-label': 'もくじ' }, [
-      cardTitle(unit.title), el('p', { text: 'どの領域から始めてもよいよ。' }),
+    const top = topBar('学習マップ', 'ホーム', home);
+    top.append(button('単元をえらぶ', () => ctx.go('units'), 'rq-change'));
+    section.append(top);
+    if (!areas.length) {
+      section.append(card(el('p', { text: '準備中' })));
+      return;
+    }
+    const saved = currentProfile(ctx.store)?.studyRange;
+    const assigned = saved?.unitId === unit.id && areas.find(a => a.id === saved.areaId);
+    const back = params?.stageId;
+    const focusArea = areaOfStage(unit, back) || assigned || areaOfStage(unit, quest?.stageId) || areas[0];
+    const content = el('div', { class: 'rq-lessons' });
+    const choices = el('select', { class: 'rq-select', 'aria-label': '領域をえらぶ' });
+    const names = areas.map((area, i) => {
+      const name = area.title + (area === assigned ? '（指定）' : '');
+      choices.append(el('option', { text: (i + 1) + '　' + name, value: i }));
+      return [el('span', { class: 'rq-num', text: i + 1 }), name];
+    });
+    const nav = switcher('領域をえらぶ', names, areas.indexOf(focusArea), i => {
+      choices.selectedIndex = i;
+      content.replaceChildren(mapArea(ctx, unit, areas[i], i, areas.length, quest));
+    });
+    choices.onchange = () => nav.children[choices.selectedIndex].click();
+    const sidebar = el('div', { class: 'rq-side' }, [
+      el('h2', null, [RQ.uiStudy.icon('book'), unit.title]), nav, choices,
     ]);
-    section.append(el('div', { class: 'map-nav' }, [
-      button([mapIcon('home'), 'ホーム'], home),
-      el('h1', { text: '学習マップ' }),
-      button([mapIcon('contents'), 'もくじ'], () => menu.showModal(), '', { 'aria-haspopup': 'dialog' }),
-    ]), menu);
-    if (quest && quest.kind === 'review') section.append(questCard(ctx, quest));
-    const boxes = areas.map((area, i) => mapArea(ctx, unit, area, i, areas.length, quest));
-    boxes.forEach((box, i) => {
-      section.append(box);
-      menu.append(button((i + 1) + '　' + areas[i].title, () => {
-        menu.close();
-        const heading = box.querySelector('h2');
-        heading.focus({ preventScroll: true });
-        heading.scrollIntoView({ block: 'start' });
-      }, 'btn-block'));
-    });
-    menu.append(button('閉じる', () => menu.close(), 'btn-block'));
-    if (!boxes.length) section.append(card(el('p', { text: '準備中' })));
-
-    // 画面共通の先頭スクロールとふりがなの反映後、戻った教材か今日のおすすめへ。
-    const frame = root.requestAnimationFrame(() => {
-      const back = params && params.stageId && Array.from(section.querySelectorAll('.map-node'))
-        .find((node) => node.dataset.stageId === params.stageId);
-      const target = back || section.querySelector('[aria-current="step"]');
-      if (!target) return;
-      if (back) back.focus({ preventScroll: true });
-      if (target.getBoundingClientRect().bottom <= root.innerHeight) return;
-      const heading = target.closest('.map-area').querySelector('h2');
-      const fits = target.getBoundingClientRect().bottom - heading.getBoundingClientRect().top < root.innerHeight - 100;
-      if (fits) heading.scrollIntoView({ block: 'start' });
-      else target.scrollIntoView({ block: 'center' });
-    });
-    return () => {
-      root.cancelAnimationFrame(frame);
-      if (menu.open) menu.close();
-    };
+    if (quest?.kind === 'review') sidebar.append(questCard(ctx, quest));
+    section.append(el('div', { class: 'rq-board rq-map' }, [sidebar, content]));
+    if (back) {
+      const frame = root.requestAnimationFrame(() => {
+        const node = Array.from(content.querySelectorAll('.map-node')).find(x => x.dataset.stageId === back);
+        if (node) { node.focus({ preventScroll: true }); node.scrollIntoView({ block: 'nearest' }); }
+      });
+      return () => root.cancelAnimationFrame(frame);
+    }
   }
-
-  // ---- ステージ入口 ----
 
   function renderStage(section, ctx, params) {
     const stageId = params && params.stageId;
@@ -1753,27 +1752,55 @@
     const readyItems = RQ.units.list(ctx.reg, ctx.curriculum).filter((x) => x.ready);
     const now = ctx.now();
     const today = RQ.xp.localDate(now);
-    section.append(topBar('記録', 'ホーム', () => ctx.go('home')));
-    section.append(progressCard(ctx, rec, readyItems));
-    readyItems.forEach((item) => section.append(masteryCard(ctx, rec, item.unit, item.title)));
-    section.append(statusCard(ctx, rec, now, today, false));
-    section.append(badgeListCard(rec));
-    section.append(historyCard(ctx, rec, now));
-    section.append(button('ホームへ', () => ctx.go('home'), 'btn-block'));
+    section.append(topBar('学習記録', 'ホーム', () => ctx.go('home')));
+    const body = el('div', { class: 'rq-board' });
+    const picker = el('select', { class: 'rq-select', 'aria-label': '記録を見る単元' },
+      readyItems.map(item => el('option', { value: item.id, text: item.title, selected: item.id === ctx.unitId })));
+    const panel = el('div', { class: 'rq-detail' });
+    function show(i) {
+      body.classList.toggle('rq-overview', i === 0);
+      if (i === 2 || i === 3) {
+        const content = i === 2 ? badgeListCard(rec) : historyCard(ctx, rec, now);
+        body.replaceChildren(content);
+        pageRecord(content, i === 2 ? '.badge-item' : '.history-row', i === 2 ? 6 : 5);
+        return;
+      }
+      const detail = () => {
+        const item = readyItems[picker.selectedIndex];
+        if (!item) return panel.replaceChildren('教材が読み込まれていません。');
+        panel.replaceChildren(i === 1 ? masteryCard(ctx, rec, item.unit, item.title) :
+          card([cardTitle('領域ごとの進み具合'), progressList(rec, item.unit)]));
+      };
+      picker.onchange = detail;
+      detail();
+      const detailBox = el('div', { class: 'rq-unit' }, [picker, panel]);
+      body.replaceChildren(detailBox);
+      if (i === 0) body.append(statusCard(ctx, rec, now, today, false));
+    }
+    section.append(switcher('記録の種類', ['進み具合', '理解度', 'バッジ', '履歴'], 0, show), body);
   }
 
-  // 進捗: 単元ごとに見出しを置き、領域ごとに「クリア n / N ステージ」と小さなバー。ステージのない領域は「準備中」
-  function progressCard(ctx, rec, readyItems) {
-    const children = [cardTitle('進捗')];
-    if (readyItems.length === 0) {
-      children.push(el('p', { text: '教材が読み込まれていません。' }));
-      return card(children);
+  // 最近の履歴とバッジを少しずつ表示し、ページを変えても現在位置を見失わないようにする。
+  function pageRecord(content, selector, size) {
+    const rows = Array.from(content.querySelectorAll(selector));
+    const pages = Math.ceil(rows.length / size);
+    if (pages <= 1) return;
+    let index = 0;
+    const count = el('span', { 'aria-live': 'polite', 'data-no-ruby': true });
+    const prev = button('前へ', () => show(index - 1));
+    const next = button('次へ', () => show(index + 1));
+    function show(page) {
+      index = page;
+      rows.forEach((row, i) => { row.hidden = Math.floor(i / size) !== index; });
+      content.querySelectorAll('.history-list').forEach(list => {
+        list.hidden = list.previousElementSibling.hidden = !list.querySelector('li:not([hidden])');
+      });
+      prev.disabled = index === 0;
+      next.disabled = index === pages - 1;
+      count.textContent = (index + 1) + ' / ' + pages;
     }
-    readyItems.forEach((item) => {
-      children.push(el('h3', { class: 'progress-unit', text: item.title }));
-      children.push(progressList(rec, item.unit));
-    });
-    return card(children);
+    content.querySelector('.card-title').after(el('div', { class: 'rq-pager' }, [prev, count, next]));
+    show(0);
   }
 
   // 1 つの単元の領域の行
