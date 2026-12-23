@@ -278,6 +278,10 @@
     if (!r || !r.data || r.gone || !active || !active.isCurrent()) return;
     const s = r.data.state;
     syncMusic(r);
+    if (s.phase === 'reveal' && r.ranksAt && r.clockLabel) {
+      const label = countdown(r);
+      if (r.clockLabel.textContent !== label) r.clockLabel.textContent = label;
+    }
     if (s.phase === 'reveal' && r.ranksAt && r.rankedIndex === s.index && !r.busy && Date.now() >= r.ranksAt) {
       showRanks(r, true);
     }
@@ -323,6 +327,7 @@
     if (r.scoreFail && r.scoreFail.index === s.index) r.scoreFail = null;
     // 書き込み直後に古い受信データで順位を出さない。
     const safe = L().safeRoom({ players, answers: { [q.id]: answers } });
+    r.reviewData = { index: s.index, data: safe };
     return L().leaderboard(L().applyScores(safe.players, q, safe.answers[q.id], s.startedAt, s.seconds)).slice(0, TOP);
   }
 
@@ -865,54 +870,110 @@
       ])));
   }
 
-  function revealCard(r) {
-    const d = r.data;
-    const s = d.state;
+  function countdown(r) {
+    return 'あと ' + Math.max(1, Math.ceil((r.ranksAt - Date.now()) / 1000)) + ' 秒でランキングへ';
+  }
+
+  // 固定の水分子モデル。問題文や回答の文字列は SVG に埋め込まない。
+  function waterModel() {
+    const box = el('div', { class: 'ht-water' });
+    box.innerHTML = `<svg width="340" height="177" viewBox="0 0 340 177" aria-label="水素原子2個と酸素原子1個の水分子モデル">
+<defs><radialGradient id="ht-red" cx=".34" cy=".23" r=".8"><stop stop-color="#ffb3a3"/><stop offset=".47" stop-color="#fe6257"/><stop offset="1" stop-color="#b82c3c"/></radialGradient><radialGradient id="ht-white" cx=".33" cy=".2" r=".84"><stop stop-color="#fff"/><stop offset=".5" stop-color="#f0f8ff"/><stop offset="1" stop-color="#b2cbdc"/></radialGradient></defs>
+<ellipse cx="170" cy="162" rx="112" ry="9" fill="#003c363d"/><path d="M87 123L170 59L253 123" stroke="#a9c4cf" fill="none" stroke-width="21"/><circle cx="170" cy="59" r="54" fill="url(#ht-red)"/><g fill="url(#ht-white)"><circle cx="87" cy="123" r="35"/><circle cx="253" cy="123" r="35"/></g><g font-family="Arial" font-weight="bold" text-anchor="middle"><text x="170" y="76" fill="white" font-size="48">O</text><g fill="#173952" font-size="30"><text x="87" y="134">H</text><text x="253" y="134">H</text></g></g></svg>`;
+    return box;
+  }
+
+  function solutionPanel(q, ctx) {
+    const figurePick = L().isFigurePick(q);
+    const i = L().kindOf(q) === 'choice' && !figurePick ? q.options.findIndex(o => o.id === q.answer) : -1;
+    const answer = i < 0 ? rightText(q) : plain(q.options[i].text);
+    const source = q.source === 'content' && ctx.reg && ctx.reg.problem ? ctx.reg.problem(q.id) : null;
+    const water = !q.figure && /^(H₂O|H2O)$/.test(answer.trim());
+    const explanation = source && typeof source.explanation === 'string' ? plain(source.explanation)
+      : water ? '水素原子 2 個と酸素原子 1 個' : '';
+    return el('section', { class: 'ht-answer' }, [
+      el('h3', { text: '○ 正解' }),
+      el('div', { class: 'ht-key' + (answer.length > 8 ? ' long' : '') }, [
+        i < 0 ? null : el('b', { class: OPT_CLASSES[i % 4], text: LABELS[i] }),
+        el('span', { text: answer }),
+      ]),
+      q.figure ? figureBox(q.figure, figurePick ? { highlightRegion: q.answer } : {}) : water ? waterModel() : null,
+      explanation ? el('p', { text: explanation }) : null,
+    ]);
+  }
+
+  function distribution(q, d) {
+    const players = Object.keys(d.players);
+    const answers = d.answers[q.id] || {};
+    const valid = Object.create(null);
+    players.forEach(pid => { if (answers[pid]) valid[pid] = answers[pid]; });
+    const t = L().tally(q, valid);
+    const kind = L().kindOf(q);
+    const pick = L().isFigurePick(q);
+    const choices = kind === 'choice' || kind === 'multi';
+    const right = (L().cleanAnswer(q, q.answer) || '').split(',');
+    const rows = choices ? q.options.map((o, i) => ({
+      name: plain(o.text), count: t.counts[o.id] || 0, correct: right.includes(o.id),
+      badge: pick ? null : ['●','◆','▲','■'][i % 4] + ' ' + LABELS[i],
+    })) : list(t.groups).slice(0, TOP).map(g => ({
+      name: answerText(q, g.value), count: g.count, correct: g.correct,
+    }));
+    const bars = rows.map((row, i) => {
+      const bar = el('div', { class: 'ht-fill' });
+      bar.style.width = (t.total ? row.count / t.total * 100 : 0) + '%';
+      return el('div', { class: 'ht-row' + (row.correct ? ' right' : '') + (row.badge ? '' : ' no-label') }, [
+        row.badge ? el('b', { class: 'ht-tag ' + OPT_CLASSES[i % 4], text: row.badge }) : null,
+        el('span', { text: row.name + (row.correct ? ' ○' : '') }),
+        el('div', { class: 'ht-track', 'aria-hidden': 'true' }, [bar]),
+        el('strong', null, [String(row.count), el('small', { text: ' 人' })]),
+      ]);
+    });
+    return el('section', { class: 'ht-dist' }, [
+      el('div', { class: 'ht-line' }, [
+        el('h3', { text: choices ? 'みんなの回答' : 'みんなの回答（上位 5 件）' }),
+        el('span', { text: players.length + ' 人中 ' + t.total + ' 人が回答' }),
+      ]),
+      kind === 'multi' ? el('small', { text: '複数選択・正解はすべての選択が一致した人' }) : null,
+      kind === 'order' ? optionsBox(q) : null,
+      el('div', { class: 'ht-bars' + (rows.some(row => row.name.length > 5) ? ' wide' : '') }, bars.length ? bars : ['回答はありません']),
+      el('div', { class: 'ht-line ht-summary' }, [
+        el('strong', null, ['正解率　', el('b', { text: t.total ? Math.round(100 * t.correctCount / t.total) + '%' : '―' })]),
+        el('span', { text: '正解 ' + t.correctCount + ' 人 ／ 不正解 ' + (t.total - t.correctCount) + ' 人'
+          + (players.length > t.total ? ' ／ 未回答 ' + (players.length - t.total) + ' 人' : '') }),
+      ]),
+    ]);
+  }
+
+  function revealCard(r, ctx) {
+    const s = r.data.state;
     const q = r.questions[s.index];
     if (!q) return errorCard(r, '問題が見つかりません。');
-    const t = L().tally(q, d.answers[q.id]);
-    const kind = L().kindOf(q);
-    const figurePick = L().isFigurePick(q);
-    let spread;
-    if (kind === 'choice' || kind === 'multi') {
-      // 選択肢ごとの横棒（multi は正解の選択肢が全部緑）
-      const right = (kind === 'multi' ? L().cleanAnswer(q, q.answer) || '' : q.answer).split(',');
-      const max = Math.max(1, ...q.options.map((o) => t.counts[o.id] || 0));
-      spread = el('div', { class: 'live-bars' }, q.options.map((o, i) => {
-        const n = t.counts[o.id] || 0;
-        const bar = el('div', { class: 'live-bar' + (right.indexOf(o.id) !== -1 ? ' is-correct' : '') });
-        bar.style.width = Math.round(n / max * 100) + '%';
-        return el('div', { class: 'live-bar-row' }, [
-          // 図の中をタップして答える問題は図に描かれた名前（text）をラベルにし、文は出さない
-          el('div', { class: 'live-bar-label' }, [el('span', { class: 'live-opt-label', text: figurePick ? plain(o.text) : LABELS[i] || '' }), figurePick ? null : el('span', { text: plain(o.text) }), el('span', { class: 'live-bar-num', text: n + ' 人' })]),
-          el('div', { class: 'live-bar-track' }, [bar]),
-        ]);
-      }));
-    } else {
-      // 自由記述・並びかえ: 答えごとの人数の上位 5 件（正解は緑）。order は選択肢も出しておく（ア〜エの対応のため）
-      const rows = list(t.groups).slice(0, TOP).map((g) => el('li', { class: g.correct ? 'is-correct' : null, text: answerText(q, g.value) + ' — ' + g.count + ' 人' }));
-      spread = el('div', null, [
-        kind === 'order' ? optionsBox(q) : null,
-        rows.length > 0 ? el('ul', { class: 'live-groups' }, rows) : el('p', { class: 'muted', text: 'だれも答えていません。' }),
-      ]);
-    }
     const ready = r.rankedIndex === s.index;
     const fail = r.scoreFail && r.scoreFail.index === s.index ? r.scoreFail : null;
-    return card([
-      smallCode(r),
-      el('div', { class: 'live-head' }, [questionHead(r, s), el('p', { class: 'live-phase', text: '答え合わせ' })]),
-      el('p', { class: 'live-question', text: plain(q.prompt) }),
-      // 図（図の中をタップして答える問題は正解の場所を濃くする）
-      q.figure ? figureBox(q.figure, figurePick ? { highlightRegion: q.answer } : {}) : null,
-      spread,
-      el('p', { class: 'live-answer', text: '正解: ' + rightText(q) + '（正解 ' + t.correctCount + ' / ' + t.total + ' 人）' }),
+    r.clockLabel = el('span', { class: 'ht-status', text: !ready ? (fail ? '集計できませんでした' : '集計中…')
+      : r.ranksAt ? countdown(r) : '正解を表示中' });
+    return el('div', { class: 'ht-review' + (q.figure || q.prompt.length > 45 ? ' compact' : '') }, [
+      el('div', { class: 'ht-nav' }, [
+        button('理科クエスト', () => ctx.go('teacher'), 'ht-home', { 'aria-label': '先生画面に戻る' }),
+        el('span', { text: 'ライブクイズ　／　答え合わせ' }),
+        el('strong', { text: '参加コード　' + r.code }),
+      ]),
+      connLine(r),
+      el('div', { class: 'ht-heading' }, [
+        el('span', { text: '第 ' + (s.index + 1) + ' 問 ／ 全 ' + r.questions.length + ' 問' }),
+        el('h2', { text: plain(q.prompt) }),
+      ]),
+      el('div', { class: 'ht-columns' }, [solutionPanel(q, ctx), distribution(q, ready && r.reviewData && r.reviewData.index === s.index ? r.reviewData.data : r.data)]),
       fail ? errorLine(fail.message + '。「もう一度」を押してください。') : null,
       errorLine(r.error),
-      r.ranksAt && ready ? el('p', { class: 'muted', text: 'このあと上位 5 人を表示します。' }) : null,
-      el('div', { class: 'btn-row' }, [
+      el('div', { class: 'ht-footer' }, [
+        r.clockLabel,
+        ready ? button(r.ranksAt ? '正解を表示したままにする' : '5 秒後にランキングへ', () => {
+          r.ranksAt = r.ranksAt ? null : Date.now() + 5000;
+          repaint();
+        }, '', { disabled: r.busy }) : null,
         fail || (!ready && !r.busy) ? button('もう一度', retryScores, 'btn-primary', { disabled: r.busy })
-          : button(ready ? 'ランキングを見る' : '集計中…', () => showRanks(r, true), 'btn-primary', { disabled: r.busy || !ready }),
-        ready && r.ranksAt ? button('正解を表示したままにする', () => showRanks(r, false)) : null,
+          : button('ランキングを見る', () => showRanks(r, true), 'btn-primary', { disabled: r.busy || !ready }),
       ]),
     ]);
   }
@@ -962,7 +1023,7 @@
         : el('p', { class: 'muted live-room-line' }, ['部屋コード ', el('span', { 'data-no-ruby': true, text: r.code }), '・' + players]);
     let body;
     if (phase === 'show') body = showCard(r);
-    else if (phase === 'reveal') body = r.ranksVisible && r.rankedIndex === r.data.state.index ? rankingCard(r) : revealCard(r);
+    else if (phase === 'reveal') body = rankingCard(r);
     else if (phase === 'ended') body = endedCard(r, ctx);
     else body = lobbyCard(r);
     return [head, connLine(r), phase === 'ended' ? null : musicButton(r), body];
@@ -984,8 +1045,12 @@
       const phase = room && room.data ? room.data.state.phase : null;
       const y = phase && phase !== previousPhase ? 0 : root.scrollY;
       previousPhase = phase;
-      const children = [H.topBar('ライブクイズ（先生）', '先生画面', () => ctx.go('teacher'))];
-      if (room) {
+      const reviewing = phase === 'reveal' && !room.gone &&
+        !(room.ranksVisible && room.rankedIndex === room.data.state.index);
+      const children = reviewing ? [] : [H.topBar('ライブクイズ（先生）', '先生画面', () => ctx.go('teacher'))];
+      if (reviewing) {
+        children.push(revealCard(room, ctx));
+      } else if (room) {
         children.push(...roomView(room, ctx));
       } else {
         children.push(setupCard(ctx));
