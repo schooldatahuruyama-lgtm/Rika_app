@@ -953,16 +953,26 @@
     ]));
   }
 
-  // 正解の表示用の文（choice は今までどおり「ア 文」。図の中をタップして答える問題はラベルだけ）
-  function rightText(q) {
+  // 自分の回答と正解を同じ形式で並べる。
+  function resultRow(label, q, value, tone) {
     const kind = L().kindOf(q);
-    if (L().isFigurePick(q)) return labelOf(q, q.answer);
-    if (kind === 'choice') {
-      const ci = q.options.findIndex((o) => o.id === q.answer);
-      return (LABELS[ci] || '') + ' ' + plain(ci >= 0 ? q.options[ci].text : '');
+    let parts;
+    if (value === null) parts = ['未回答'];
+    else if (kind === 'text' || L().isFigurePick(q)) parts = [answerText(q, value)];
+    else {
+      parts = value.split(',').map((id) => {
+        const i = q.options.findIndex(o => o.id === id);
+        if (i < 0) return el('span', { text: '？' });
+        return el('span', { class: 'rq-option' }, [
+          el('b', { class: OPT_CLASSES[i % OPT_CLASSES.length], text: LABELS[i] }),
+          el('span', { text: plain(q.options[i].text) }),
+        ]);
+      });
     }
-    if (kind === 'text') return q.answer;
-    return answerText(q, L().cleanAnswer(q, q.answer) || q.answer);
+    return el('div', { class: 'rq-row ' + tone }, [
+      el('span', { text: label }),
+      el('strong', { class: kind === 'order' ? 'rq-order' : '' }, parts),
+    ]);
   }
 
   function revealCard(j) {
@@ -970,26 +980,43 @@
     const s = d.state;
     const q = currentQuestion(j);
     if (!q) return waitCard(j);
-    const mine = myChoice(j, q);
+    const player = d.players[j.pid];
+    const submitted = (d.answers[q.id] || {})[j.pid];
+    const mine = submitted ? L().cleanAnswer(q, submitted.choice) : null;
     const correct = mine !== null && L().isCorrect(q, mine);
-    const player = d.players[j.pid] || null;
-    const myAnswer = (d.answers[q.id] || {})[j.pid] || null;
-    const scored = !!player && player.lastQ === q.id;
+    const tone = mine === null ? 'skip' : correct ? 'ok' : 'miss';
+    const outcome = mine === null ? '未回答' : correct ? '正解！' : '不正解';
+    const scored = player && player.lastQ === q.id;
     const points = scored && typeof player.lastPoints === 'number' ? player.lastPoints
-      : myAnswer ? L().scoreFor(q, myAnswer, s.startedAt, s.seconds) : 0;
+      : submitted ? L().scoreFor(q, submitted, s.startedAt, s.seconds) : 0;
     const board = L().leaderboard(d.players);
-    const me = board.find((r) => r.pid === j.pid) || null;
-    return card([
-      el('p', { class: 'live-count', text: (s.index + 1) + ' / ' + d.questions.length + ' 問目の答え合わせ' }),
-      kindMark(q),
-      el('p', { class: 'live-question', text: plain(q.prompt) }),
-      // 図（図の中をタップして答える問題は正解の場所を濃くする）
-      q.figure ? figureBox(q.figure, L().isFigurePick(q) ? { highlightRegion: q.answer } : {}) : null,
-      el('p', { class: 'live-result ' + (mine === null ? 'is-none' : correct ? 'is-ok' : 'is-ng'), text: mine === null ? '答えなかった' : correct ? '○ 正解！' : '× ざんねん' }),
-      el('p', { class: 'live-answer', text: '正解: ' + rightText(q) }),
-      L().kindOf(q) !== 'choice' && mine !== null ? el('p', { class: 'live-mine', text: 'あなた: ' + answerText(q, mine) }) : null,
-      el('p', { class: 'live-points', text: 'この問題 ' + points + ' 点' }),
-      me ? el('p', { class: 'live-total', text: 'いまの合計 ' + me.score + ' 点・' + me.rank + ' 位（' + board.length + ' 人中）' + (scored ? '' : '（計算中）') }) : null,
+    const me = board.find(row => row.pid === j.pid);
+    function stat(label, value, unit) {
+      return el('div', null, [
+        label, el('strong', null, scored && me ? [value, el('small', { text: unit })] : ['集計中…']),
+      ]);
+    }
+    return el('article', { class: 'rq-result ' + tone }, [
+      el('div', { class: 'rq-title' }, [
+        'ライブクイズ', el('span', { text: '第 ' + (s.index + 1) + ' 問 / 全 ' + d.questions.length + ' 問' }),
+      ]),
+      el('div', { class: 'rq-hero', role: 'status' }, [
+        el('div', { class: 'rq-mark', 'aria-hidden': 'true' }, [el('i')]),
+        el('h2', { text: outcome }),
+        el('div', { class: 'rq-points' }, [(points > 0 ? '+ ' : '') + points, el('small', { text: '点' })]),
+      ]),
+      el('div', { class: 'rq-review' }, [
+        '答え合わせ', kindMark(q),
+        el('h3', { text: plain(q.prompt) }),
+        q.figure ? figureBox(q.figure, L().isFigurePick(q) ? { highlightRegion: q.answer } : {}) : null,
+        resultRow('あなたの答え', q, mine, tone),
+        resultRow('正解', q, q.answer, 'ok'),
+      ]),
+      el('div', { class: 'rq-stats' }, [
+        stat('合計得点', me && me.score.toLocaleString('ja-JP'), '点'),
+        stat('現在の順位', me && me.rank, '位 / ' + board.length + '人'),
+      ]),
+      el('div', { class: 'rq-wait', text: s.index + 1 === d.questions.length ? '最終結果を待っています' : '次の問題を待っています' }),
     ]);
   }
 
@@ -1055,7 +1082,8 @@
     else if (phase === 'ended') body = endedCard(j, ctx);
     else body = waitCard(j);
     if (phase === 'ended') return [roomLine(j), connLine(j)].concat(body);
-    if (phase === 'show' || phase === 'reveal') return [roomLine(j), connLine(j), body];
+    if (phase === 'reveal') return [connLine(j), body];
+    if (phase === 'show') return [roomLine(j), connLine(j), body];
     return [otherCodeLine(), roomLine(j), connLine(j), body, button('部屋から出る', () => { exitRoom(); repaint(); }, 'btn-block live-small')];
   }
 
@@ -1086,7 +1114,7 @@
       const act = doc && doc.activeElement;
       const regionFocus = act && act.getAttribute && act.getAttribute('data-item-type') === 'region' && act.closest && act.closest('.live-figure-pick')
         ? act.getAttribute('data-item-id') : null;
-      const children = [H.topBar('ライブクイズ', 'ホーム', () => ctx.go('home'))];
+      const children = phase === 'reveal' && !joined.gone ? [] : [H.topBar('ライブクイズ', 'ホーム', () => ctx.go('home'))];
       if (joined) children.push(...roomView(joined, ctx));
       else children.push(joinCard(ctx));
       section.replaceChildren(...children.filter(Boolean));
