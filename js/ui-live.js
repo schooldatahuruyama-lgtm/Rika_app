@@ -305,6 +305,7 @@
     const left = remaining(j, s);
     if (j.timerNode) {
       j.timerNode.textContent = String(left);
+      if (j.timeBar) j.timeBar.value = left;
       j.timerNode.classList.toggle('is-low', left <= 5);
     }
     // 時間切れになったら、ボタンを押せなくするために描き直す（1 問につき 1 回）
@@ -702,7 +703,7 @@
       disabled: !!state.disabled,
       'aria-pressed': state.picked ? 'true' : 'false',
       onclick,
-    }, [el('span', { class: 'live-opt-label', text: LABELS[i] || '' }), el('span', { text: plain(o.text) })].concat(state.badge || []));
+    }, [el('span', { class: 'live-opt-label', text: ['●', '◆', '▲', '■'][i % 4] + ' ' + (LABELS[i] || '') }), el('span', { text: plain(o.text) })].concat(state.badge || []));
   }
 
   // 形ごとの答える部分 { body: [要素], hint: 答える前の案内 }。送る答えは L().cleanAnswer を通した文字列
@@ -851,6 +852,7 @@
         el('p', { class: 'live-count', text: (s.index + 1) + ' / ' + j.data.questions.length + ' 問目' }),
         el('p', { class: 'live-timer', 'aria-label': '残り時間（秒）' }, [j.timerNode, el('span', { class: 'live-timer-unit', text: '秒' })]),
       ]),
+      j.timeBar = el('progress', { class: 'live-clock', max: s.seconds, value: left, 'aria-label': '残り時間（秒）' }),
       kindMark(q),
       el('p', { class: 'live-question', text: plain(q.prompt) }),
       // 図（図の中をタップして答える問題では、答える部分の中に出す）
@@ -964,6 +966,7 @@
     else if (phase === 'ended') body = endedCard(j, ctx);
     else body = waitCard(j);
     if (phase === 'ended') return [roomLine(j), connLine(j)].concat(body);
+    if (phase === 'show' || phase === 'reveal') return [roomLine(j), connLine(j), body];
     return [otherCodeLine(), roomLine(j), connLine(j), body, button('部屋から出る', () => { exitRoom(); repaint(); }, 'btn-block live-small')];
   }
 
@@ -976,12 +979,16 @@
     // 生徒が変わっていたら、前の生徒の部屋からは出る
     if (joined && (!profile || joined.profileId !== profile.id)) { leave(); otherCode = null; }
 
+    let previousPhase = null;
     function paint() {
       if (!isCurrent()) return;
       composing = false;
       paintLater = false;
       composeAt = null;
-      const y = root.scrollY;
+      // 回答数の更新では位置を保ち、次の画面では先頭から見せる。
+      const phase = joined && joined.data ? joined.data.state.phase : null;
+      const y = phase && phase !== previousPhase ? 0 : root.scrollY;
+      previousPhase = phase;
       // 自由記述の入力欄で打っている途中なら、描き直したあとも入力欄にカーソルを戻す（ほかの人が答えるたびに描き直すため）
       const doc = root.document;
       const focused = doc && doc.activeElement && doc.activeElement.id === 'live-text-input' ? doc.activeElement : null;
