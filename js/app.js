@@ -1419,19 +1419,23 @@
     container.addEventListener('controllerchange', checkController);
     root.addEventListener('pageshow', checkController);
     document.addEventListener('visibilitychange', checkController);
+    document.addEventListener('close', scheduleAppUpdate, true);
+    root.addEventListener('online', scheduleAppUpdate);
   }
 
   function checkForReleases(reg) {
-    let lastCheck = Date.now();
+    let lastCheck = 0;
     function check(force) {
       if (document.hidden || root.navigator.onLine === false || reg.installing || reg.waiting) return;
       if (!force && Date.now() - lastCheck < 60000) return;
       lastCheck = Date.now();
       reg.update().catch(() => {}); // 通信に失敗しても今の版を使い続ける
     }
+    check(true);
+    root.addEventListener('pageshow', () => check(false));
     root.addEventListener('online', () => check(true));
     document.addEventListener('visibilitychange', () => check(false));
-    root.setInterval(() => check(false), 30 * 60 * 1000);
+    root.setInterval(() => check(false), 2 * 60 * 1000);
   }
 
   function setupOffline() {
