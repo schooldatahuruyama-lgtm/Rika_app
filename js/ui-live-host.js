@@ -262,6 +262,17 @@
     }, 'live-music', { 'aria-pressed': String(musicOn) });
   }
 
+  // 参加者ごとに、今の問題に有効な形式の回答があるかを数える。正誤は問わない。
+  function answerCounts(data, q) {
+    const players = Object.keys(data.players);
+    const answers = q && data.answers[q.id];
+    const answered = answers ? players.filter((pid) => {
+      const a = answers[pid];
+      return a && L().cleanAnswer(q, a.choice) !== null;
+    }).length : 0;
+    return { answered, total: players.length };
+  }
+
   function tick() {
     const r = room;
     if (!r || !r.data || r.gone || !active || !active.isCurrent()) return;
@@ -277,8 +288,10 @@
       if (r.timeBar) r.timeBar.value = left;
       r.timerNode.classList.toggle('is-low', left <= 5);
     }
-    // 時間切れで自動的に答え合わせ（1 問につき 1 回だけ試す）
-    if (left <= 0 && r.autoIndex !== s.index && !r.busy) {
+    // 全員の回答がそろうか時間切れになったら、同じ問題で二重に進めないようにする。
+    if (r.autoIndex === s.index || r.busy) return;
+    const { answered, total } = answerCounts(r.data, r.questions[s.index]);
+    if (left <= 0 || (total > 0 && answered === total)) {
       r.autoIndex = s.index;
       act('reveal');
     }
@@ -803,8 +816,7 @@
     if (!q) return errorCard(r, '問題が見つかりません。');
     const left = remaining(r, s);
     r.timerNode = el('span', { class: 'live-timer-num' + (left <= 5 ? ' is-low' : ''), text: String(left) });
-    const answered = Object.keys(d.answers[q.id] || {}).filter((pid) => d.players[pid]).length;
-    const total = Object.keys(d.players).length;
+    const { answered, total } = answerCounts(d, q);
     return card([
       smallCode(r),
       el('div', { class: 'live-head' }, [questionHead(r, s), el('p', { class: 'live-timer', 'aria-label': '残り時間（秒）' }, [r.timerNode, el('span', { class: 'live-timer-unit', text: '秒' })])]),
