@@ -60,8 +60,8 @@
   let advancedOpen = false;       // 準備の「くわしい設定」を開いている
   let setupError = '';            // 部屋を作るときの失敗の文
   let creating = false;           // 部屋を作っている途中
-  // 選んだ問題など。questions は出す順（live.questionFromProblem / customQuestion の形）
-  const sel = { unitId: null, stages: [], questions: [], seconds: 20, title: '', customN: 0 };
+  // 選んだ問題など。questions は一覧順（live.questionFromProblem / customQuestion の形）
+  const sel = { unitId: null, stages: [], questions: [], randomOrder: false, seconds: 20, title: '', customN: 0 };
   // 自作の問題の書きかけ。kind は出題の形（choice / multi / text / order）。
   //   options: 選択肢の文（order では上から正しい順）、answer: choice の正解の番号、answers: multi の正解の番号の配列、
   //   accept: text の正解と別解 2 つ
@@ -279,11 +279,24 @@
     }
   }
 
+  // 部屋ごとに一度だけ順番を決める。一覧の並びと各問題の選択肢は変えない。
+  function roomQuestions() {
+    const questions = sel.questions.slice();
+    if (sel.randomOrder) {
+      for (let i = questions.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [questions[i], questions[j]] = [questions[j], questions[i]];
+      }
+    }
+    return questions;
+  }
+
   async function createRoom() {
     if (creating) return;
     const url = LD().normalizeUrl(active.ctx.live.dbUrl());
     if (!url) { setupError = BAD_URL; repaint(); return; }
     if (sel.questions.length === 0) return;
+    const questions = roomQuestions();
     creating = true;
     setupError = '';
     repaint();
@@ -297,7 +310,7 @@
         if (!meta || L().isStale(meta, Date.now() + offset)) code = c;
       }
       if (!code) throw new Error('部屋コードを作れませんでした。もう一度押してください。');
-      const data = L().newRoom({ questions: sel.questions, seconds: sel.seconds, title: sel.title.trim(), hostId: L().newPlayerId() }, Date.now() + offset);
+      const data = L().newRoom({ questions, seconds: sel.seconds, title: sel.title.trim(), hostId: L().newPlayerId() }, Date.now() + offset);
       await db.put('rooms/' + code, data);
       const safe = L().safeRoom(data);
       room = {
@@ -534,6 +547,11 @@
       ]),
       button('消す', () => { sel.questions = sel.questions.filter((x) => x.id !== q.id); repaint(); }),
     ]));
+    const order = el('select', { class: 'text-input author-select', id: 'live-order', disabled: creating }, [
+      el('option', { value: 'list', text: '一覧の順', selected: !sel.randomOrder }),
+      el('option', { value: 'random', text: 'ランダム（部屋ごとにシャッフル）', selected: sel.randomOrder }),
+    ]);
+    order.addEventListener('change', () => { sel.randomOrder = order.value === 'random'; });
     const seconds = el('select', { class: 'text-input author-select', id: 'live-seconds' },
       SECONDS.map((n) => el('option', { value: String(n), text: n + ' 秒', selected: n === sel.seconds })));
     seconds.addEventListener('change', () => { sel.seconds = Number(seconds.value); });
@@ -543,6 +561,7 @@
       cardTitle('3. 選んだ問題（' + sel.questions.length + ' 問）'),
       items.length > 0 ? el('ol', { class: 'live-picked-list' }, items) : el('p', { class: 'muted', text: 'まだ選んでいません。' }),
       el('div', { class: 'author-form' }, [
+        el('label', { class: 'author-field' }, [el('span', { class: 'field-label', text: '出題順' }), order]),
         el('label', { class: 'author-field' }, [el('span', { class: 'field-label', text: '1 問の秒数' }), seconds]),
         el('label', { class: 'author-field' }, [el('span', { class: 'field-label', text: '題名（なくてもよい）' }), title]),
       ]),
