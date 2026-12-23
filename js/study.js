@@ -22,7 +22,7 @@
   }
 
   // 同じ範囲で未出の本問を優先。発展は作図・操作・数値入力などの応用問題を優先する。
-  function select(reg, rec, range, mode) {
+  function select(reg, rec, range, mode, limit = mode === 'three' ? 3 : 1) {
     const seen = new Map();
     for (const h of items(rec.history)) if (h.phase === 'main') seen.set(h.problemId, h);
     const candidates = [];
@@ -40,7 +40,7 @@
     }
     candidates.sort((a, b) => mode === 'revenge' ? b.at - a.at :
       mode === 'challenge' ? a.priority - b.priority || a.at - b.at : a.at - b.at || a.priority - b.priority);
-    return candidates.slice(0, mode === 'three' ? 3 : 1).map(({ stageId, problemId }) => ({ stageId, problemId }));
+    return candidates.slice(0, limit).map(({ stageId, problemId }) => ({ stageId, problemId }));
   }
 
   function retry(reg, stageId, problem, used) {
