@@ -225,8 +225,12 @@
 
   function startWatch(j) {
     stopWatch(j);
-    j.stop = j.db.watch(roomPath(j), (raw) => {
-      if (joined !== j) return;
+    let stopped = false;
+    let fallback = null;
+    let revision = 0;
+    const current = () => !stopped && joined === j && active && active.isCurrent();
+    function receive(raw) {
+      if (!current()) return;
       connBack(j);
       if (raw === null) {
         j.gone = true;
@@ -236,7 +240,65 @@
         recordAnswers(j);
       }
       repaint();
+    }
+
+    // 同時接続が混んで最初の配信が来ない場合、通常の短い通信で進行を追う。
+    // 配信が戻れば即座に終了し、遅れて返ってきた古い応答は無視する。
+    function cancelFallback() {
+      revision++;
+      if (fallback !== null) clearTimeout(fallback);
+      fallback = null;
+    }
+    function scheduleFallback(delay) {
+      if (fallback !== null || !current()) return;
+      const rev = revision;
+      fallback = setTimeout(async () => {
+        if (!current() || rev !== revision) return;
+        let next = 1000 + Math.random() * 350;
+        try {
+          const state = j.data && j.data.state;
+          // 大きな教材を毎回取らない。段階が変わったときと採点直後に全体を更新する。
+          let refresh = !state;
+          if (state) {
+            const st = await j.db.get(roomPath(j, 'state'), 6000);
+            if (!current() || rev !== revision) return;
+            refresh = !st || st.phase !== state.phase || st.index !== state.index;
+            if (!refresh && j.conn !== 'ok') { connBack(j); repaint(); }
+            if (!refresh && st.phase === 'reveal') {
+              const me = j.data.players[j.pid];
+              const q = currentQuestion(j);
+              refresh = !!q && (!me || me.lastQ !== q.id);
+            }
+          }
+          if (refresh) {
+            const raw = await j.db.get(roomPath(j), 10000);
+            if (!current() || rev !== revision) return;
+            receive(raw);
+          }
+        } catch (e) {
+          if (!current() || rev !== revision) return;
+          next = 3000 + Math.random() * 1500;
+          j.conn = 'gave-up';
+          j.connError = errMsg(e);
+          repaint();
+        }
+        if (!current() || rev !== revision) return;
+        fallback = null;
+        scheduleFallback(next);
+      }, delay);
+    }
+    scheduleFallback(4000 + Math.random() * 800);
+    const stopStream = j.db.watch(roomPath(j), (raw) => {
+      cancelFallback();
+      receive(raw);
     }, (e) => {
+      if (!current()) return;
+      if (e && (e.kind === 'gave-up' || e.kind === 'unsupported')) {
+        // 配信が使えないときも通常の通信で参加を継続する。
+        scheduleFallback(500);
+        return;
+      }
+      cancelFallback();
       // 受信が止まった（live-db がつなぎ直しをあきらめた・規則で読めない）。少し待ってこちらでつなぎ直す
       if (joined !== j) return;
       j.conn = 'gave-up';
@@ -250,7 +312,8 @@
       }, RETRY_MS);
     }, (info) => {
       // 切れた（live-db がつなぎ直している）・つながった
-      if (joined !== j || !info) return;
+      if (!current() || !info) return;
+      if (info.kind === 'reconnecting') scheduleFallback(900 + Math.random() * 600);
       if (info.kind === 'reconnecting' && j.conn === 'ok') {
         j.conn = 'reconnecting';
         j.notice = '';
@@ -260,6 +323,11 @@
         repaint();
       }
     });
+    j.stop = () => {
+      stopped = true;
+      cancelFallback();
+      if (typeof stopStream === 'function') stopStream();
+    };
   }
 
   // 受信の状態の 1 行（ふだんは何も出さない）
@@ -436,24 +504,45 @@
     repaint();
     try {
       const db = LD().createDb({ baseUrl: url });
-      const meta = await db.get('rooms/' + code + '/meta');
-      if (stale()) return;
-      if (!meta) throw new Error('その部屋コードの部屋は見つかりません。コードを確かめてね。');
-      const offset = await db.serverTime();
-      if (stale()) return;
-      if (L().isStale(meta, Date.now() + offset)) throw new Error('古い部屋です。先生に新しい部屋コードを聞いてね。');
       const pid = pidFor(profile.id);
       const name = String(profile.nickname || '').slice(0, L().MAX_NAME) || 'なまえ';
-      // 読み込み直して入り直したときは、得点を 0 に戻さない
-      const existing = await db.get('rooms/' + code + '/players/' + pid);
-      if (stale()) return;
-      if (!existing || typeof existing !== 'object') {
-        // 終わった部屋に新しく入ることはできない（入れると、答えていない生徒が順位に入りバッジが付く）。参加していた生徒の入り直しはよい
-        const st = await db.get('rooms/' + code + '/state');
-        if (stale()) return;
-        if (L().isEnded(st)) throw new Error('このライブクイズはもう終わっています。先生に新しい部屋コードを聞いてね。');
-        await db.put('rooms/' + code + '/players/' + pid, { name, joinedAt: { '.sv': 'timestamp' }, score: 0 });
-        if (stale()) return;
+      const path = 'rooms/' + code;
+      const playerPath = path + '/players/' + pid;
+      let offset = 0;
+      let roomCreatedAt;
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const meta = await db.get(path + '/meta', 8000);
+          if (stale()) return;
+          if (!meta || (roomCreatedAt !== undefined && meta.createdAt !== roomCreatedAt)) {
+            throw new Error('その部屋コードの部屋は見つかりません。コードを確かめてね。');
+          }
+          roomCreatedAt = meta.createdAt;
+          // 再試行でも必ず確認。登録の返事だけが失われた場合に得点を初期化しない。
+          const existing = await db.get(playerPath, 8000);
+          if (stale()) return;
+          if (existing || L().isStale(meta, Date.now())) offset = await db.serverTime();
+          if (stale()) return;
+          if (L().isStale(meta, Date.now() + offset)) throw new Error('古い部屋です。先生に新しい部屋コードを聞いてね。');
+          if (!existing || typeof existing !== 'object') {
+            const st = await db.get(path + '/state', 8000);
+            if (stale()) return;
+            if (!st) throw new Error('部屋が閉じられました。先生に確認してください。');
+            if (L().isEnded(st)) throw new Error('このライブクイズはもう終わっています。先生に新しい部屋コードを聞いてね。');
+            // 登録時刻を時計合わせにも使い、全員分の時刻確認用の書き込み・削除を省く。
+            const start = Date.now();
+            const saved = await db.put(playerPath, { name, joinedAt: { '.sv': 'timestamp' }, score: 0 }, 8000);
+            if (stale()) return;
+            if (saved && Number.isFinite(saved.joinedAt)) offset = Math.round(saved.joinedAt - (start + Date.now()) / 2);
+          }
+          break;
+        } catch (e) {
+          if (stale()) return;
+          if (!e.transient || attempt >= 2) throw e;
+          // 同じ教室で一斉に再送しないよう、待ち時間を端末ごとにずらす。
+          await new Promise(resolve => setTimeout(resolve, (400 + Math.random() * 700) * (attempt + 1)));
+          if (stale()) return;
+        }
       }
       leave();
       joined = {
