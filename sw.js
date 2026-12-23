@@ -4,7 +4,7 @@
 // http(s):// で開いたときだけ js/app.js が登録する（file:// では動かない）。
 'use strict';
 
-const VERSION = '2026-12-23-11';
+const VERSION = '2026-12-24-12';
 const CACHE_PREFIX = 'rika-quest-';
 const CACHE_NAME = CACHE_PREFIX + VERSION;
 
@@ -299,14 +299,48 @@ function notifyReady(client) {
   client.postMessage({ type: 'offline-ready', version: VERSION });
 }
 
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      // ブラウザの HTTP キャッシュに古いファイルが残っていても、サーバーから取り直して入れる
-      .then((cache) => cache.addAll(PRECACHE.map((url) => new Request(url, { cache: 'reload' }))))
-      .then(() => self.skipWaiting())
-  );
-});
+// 配信側の古い HTTP キャッシュが新版に混ざらないように、本体は版付きで取得し通常の URL に保存する。
+async function installRelease() {
+  const cache = await caches.open(CACHE_NAME);
+  const keys = (await caches.keys()).filter(k => k.startsWith(CACHE_PREFIX) && k !== CACHE_NAME);
+  const previous = await Promise.all(keys.reverse().map(k => caches.open(k)));
+  const files = PRECACHE.filter(path => path !== './');
+  let cursor = 0;
+  async function copyFiles() {
+    while (cursor < files.length) {
+      const path = files[cursor++];
+      const image = path.startsWith('assets/');
+      let response;
+      if (image) {
+        // 前版と共通の画像は端末内で引き継ぐ。差し替える画像には新しいファイル名を付ける。
+        for (const source of previous) {
+          response = await source.match(path);
+          if (response && response.ok) break;
+          response = null;
+        }
+      }
+      if (!response) {
+        const url = new URL(path, self.registration.scope);
+        if (!image) url.searchParams.set('rqv', VERSION);
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            response = await fetch(url, { cache: 'no-store' });
+            if (!response.ok) throw new Error(path + ' HTTP ' + response.status);
+            break;
+          } catch (error) {
+            if (attempt) throw error;
+          }
+        }
+      }
+      await cache.put(path, response);
+    }
+  }
+  await Promise.all(Array.from({ length: 8 }, copyFiles));
+  await cache.put('./', await cache.match('index.html'));
+  await self.skipWaiting();
+}
+
+self.addEventListener('install', event => event.waitUntil(installRelease()));
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
