@@ -3572,3 +3572,86 @@ body:has(#screen-live-host:not([hidden]) .rk-stage) > :is(.app-header,.link-band
   .rk-footer { display:grid; grid-template-columns:1fr 1fr; }
   .rk-footer .btn { width:100%; }
 }
+
+/* 生徒ホーム */
+.qh-home {background:#f2f6fa;color:#142f48}
+.qh-home .app-header {background:white;color:#142f48;border-bottom:1px solid #dce7f2}
+.qh-home .header-inner,.qh-home .page {width:min(92%,942px);max-width:none;padding:0;margin:auto}
+.qh-home .header-inner {min-height:72px;gap:6px}
+.qh-home .app-name {display:flex;align-items:center;gap:10px;font-size:23px;letter-spacing:-1px}
+.qh-home #header-profile {display:none}
+.qh-home #save-status {margin-left:auto}
+.qh-logo {width:40px;height:40px;display:grid;place-items:center;background:#143b5f;color:#87f7da;border-radius:13px}
+.qh-live,.qh button:not(.btn) {font:inherit;color:inherit;font-weight:700;border:0;background:transparent;cursor:pointer;min-height:46px;border-radius:14px}
+.qh-home .qh-live {display:flex;align-items:center;gap:7px;color:#1d5394;background:#edf5ff;padding:0 16px}
+.qh {padding-bottom:20px;line-height:1.55;overflow-wrap:anywhere}
+.qh svg:not(.art),.qh-live svg,.qh-logo svg {width:23px;height:23px;flex:none}
+.qh .cta,.qh nav,.qh nav button,.qh .pair button,.qh .qh-tag,.qh .intro {display:flex;align-items:center}
+.qh-home button:focus-visible {outline:4px solid #ec9e12;outline-offset:3px}
+.qh-home button:hover {filter:brightness(.95)}
+#screen-home .qh .intro {margin:20px 0 16px;gap:13px}
+#screen-home .qh .intro img {width:54px;height:54px;object-fit:contain}
+#screen-home .qh h1, #screen-home .qh h2, #screen-home .qh h3, #screen-home .qh p {margin:0}
+#screen-home .qh h1 {font-size:24px}
+#screen-home .qh .qh-hero {border-radius:26px;padding:28px 36px 32px;background:linear-gradient(116deg,#112f55,#125269);color:white;overflow:hidden;position:relative;box-shadow:0 6px 14px #15386215}
+#screen-home .qh .qh-hero:before {content:"";position:absolute;inset:0;background:linear-gradient(90deg,#a2f0ef0b 1px,transparent 1px),linear-gradient(#a2f0ef0b 1px,transparent 1px);background-size:32px 32px}
+#screen-home .qh .qh-hero>* {position:relative}
+#screen-home .qh .qh-tag {gap:8px;color:#98f6e1;font-size:16px;font-weight:bold}
+#screen-home .qh .qh-hero h2 {font-size:36px;margin:9px 0 2px}
+#screen-home .qh .qh-hero p {color:#d5e6f3;font-size:17px}
+#screen-home .qh .art {position:absolute;right:2%;top:5%;width:46%;height:90%}
+#screen-home .qh .cta {gap:14px;justify-content:center;font-size:20px;background:#2259bd;color:white;min-height:56px;width:100%;margin-top:19px}
+#screen-home .qh .qh-hero .cta {background:#67f2d2;color:#093e48;box-shadow:0 4px #13bba0;width:42%}
+#screen-home .qh .meter {height:9px;background:#ffffff34;border-radius:20px;overflow:hidden;margin:12px 0 0;width:42%}
+#screen-home .qh .meter b {display:block;height:100%;background:#72f3dd;border-radius:inherit}
+#screen-home .qh h3 {margin:21px 0 12px;font-size:20px}
+#screen-home .qh .pair {display:grid;grid-template-columns:1fr 1fr;gap:18px}
+#screen-home .qh .pair button {background:white;border:1px solid #d6e1ed;border-radius:19px;text-align:left;gap:16px;padding:18px 20px;font-size:20px;box-shadow:0 3px 0 #e1eaf4}
+#screen-home .qh .pair small {font-size:14px;color:#526e87;display:block;font-weight:500;margin-top:3px}
+#screen-home .qh .tile {background:#fff1ce;color:#ab5c00;width:57px;height:57px;display:grid;place-items:center;border-radius:17px;flex:none}
+#screen-home .qh .tile svg {width:31px;height:31px}
+#screen-home .qh .pair button+button .tile {background:#eae5ff;color:#6952bd}
+#screen-home .qh .pair button>svg {margin-left:auto;color:#63809e}
+#screen-home .qh nav {margin:24px 0 8px;border-top:1px solid #d4dfeb;padding-top:12px}
+#screen-home .qh nav button {flex:1;justify-content:center;gap:10px;font-size:16px;color:#34546f}
+#screen-home .qh nav button+button {border-left:1px solid #d4dfeb;border-radius:0}
+#screen-home .qh button:disabled {opacity:.65;cursor:default}
+@media(max-width:780px) {
+#screen-home .qh .pair button {padding:14px;gap:10px;font-size:17px}
+#screen-home .qh .pair small {font-size:13px}
+#screen-home .qh .tile {width:48px;height:48px}
+#screen-home .qh .qh-hero {padding:24px}
+}
+@media(max-width:660px) {
+#screen-home .qh .intro {margin:11px 0;gap:5px}
+#screen-home .qh .intro img {width:34px;height:34px}
+#screen-home .qh h1 {font-size:16px}
+#screen-home .qh .qh-hero {padding:18px 17px 21px;border-radius:20px}
+#screen-home .qh .qh-hero h2 {font-size:25px;margin:10px 0 4px}
+#screen-home .qh .qh-hero p, #screen-home .qh .qh-tag {font-size:13px}
+#screen-home .qh .art {width:39%;top:10%;height:53%;right:1%}
+#screen-home .qh .qh-hero .cta {width:100%;font-size:18px;min-height:49px}
+#screen-home .qh .meter {width:56%}
+#screen-home .qh h3 {margin:17px 0 10px;font-size:17px}
+#screen-home .qh .pair {grid-template-columns:1fr;gap:11px}
+#screen-home .qh .pair button {padding:11px 14px}
+#screen-home .qh .tile {width:44px;height:44px;border-radius:13px}
+#screen-home .qh .tile svg {width:25px;height:25px}
+#screen-home .qh nav {margin-top:17px;padding-top:10px}
+#screen-home .qh nav button {font-size:13px;flex-direction:column;gap:4px;padding:0}
+}
+
+.qh .qh-hero :is(h2,p) {max-width:56%}
+.qh .qh-hero .art {pointer-events:none}
+@media(max-width:660px) {
+  .qh-home .header-inner {min-height:61px;justify-content:space-between}
+  .qh-home .app-name {font-size:17px;gap:5px}
+  .qh-logo {width:32px;height:32px;border-radius:10px}
+  .qh-home .qh-live {font-size:13px;padding:0 8px;gap:4px;min-height:42px}
+  .qh-home #save-status:not(.is-error) {display:none}
+  .qh .qh-hero :is(h2,p) {max-width:61%}
+}
+@media(max-width:370px) {
+  .qh-logo {display:none}
+  .qh-home .qh-live svg {display:none}
+}
