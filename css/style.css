@@ -3393,3 +3393,96 @@ ruby.rq-ruby rt {
 .rq-stats strong { display: block; font-size: 21px; color: #152f4b; }
 .rq-wait { text-align: center; color: #516980; font-size: 14px; padding: 4px 0 18px; }
 .rq-wait::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #4985dd; box-shadow: 0 0 0 4px #e3eefa; margin-right: 9px; }
+
+/* ライブクイズ・先生の答え合わせだけを投影用の横幅にする */
+body:has(#screen-live-host:not([hidden]) .ht-review) > :is(.app-header,.link-band) { display: none; }
+.page:has(#screen-live-host:not([hidden]) .ht-review) { max-width: 1640px; padding: 0; }
+.ht-review {
+  --unit: clamp(16px,1.48vw,24px); --pad: clamp(14px,3.65vw,60px);
+  display: flex; flex-direction: column; min-height: 100svh; overflow-wrap: anywhere;
+  color: #142e49; font-size: var(--unit); background: #eff4fa; font-weight: bold;
+}
+.ht-review :is(h2,h3,p) { margin: 0; color: inherit; }
+.ht-nav,.ht-heading,.ht-footer,.ht-line,.ht-key { display: flex; align-items: center; gap: .8em; }
+.ht-nav { padding: .52em var(--pad); background: #142f4e; color: #ccdaed; font-size: .94em; flex-wrap: wrap; }
+.ht-nav .ht-home { background: transparent; color: white; padding: 0; border: 0; box-shadow: none; font-size: 1.2em; }
+.ht-nav span { border-left: 1px solid #68809a; padding-left: 1em; }
+.ht-nav strong { margin-left: auto; color: white; letter-spacing: .04em; }
+.ht-heading { margin: clamp(16px,3.3vh,34px) var(--pad); gap: 1.2em; }
+.ht-heading span { flex: none; color: #194b96; background: #dbe9ff; padding: .45em .9em; border-radius: 14px; }
+.ht-heading h2 { font-size: 1.84em; line-height: 1.42; }
+.ht-columns { flex: 1; margin: 0 var(--pad) 1.3em; display: grid; grid-template-columns: minmax(0,37fr) minmax(0,63fr); gap: 1.15em; }
+.ht-columns > section { border-radius: 1.2em; padding: 1.2em 1.45em; box-shadow: 0 5px 14px #18375a0b; }
+.ht-columns h3 { font-size: 1.32em; }
+.ht-answer { text-align: center; display: flex; flex-direction: column; justify-content: center; align-items: center; background: radial-gradient(circle at -25% 0%,#ffffff0f 36%,transparent 36.5%),linear-gradient(138deg,#008765,#00584d); color: white; gap: .65em; }
+.ht-answer > * { max-width: 100%; }
+.ht-answer h3 { font-size: 1.52em; }
+.ht-key { gap: .36em; justify-content: center; font-size: 3em; line-height: 1.25; }
+.ht-key.long { font-size: 1.52em; }
+.ht-key b { flex: none; border-radius: .35em; font-size: .54em; background: white; color: var(--tile); padding: .18em .36em; }
+.ht-key.long b { font-size: .72em; }
+.ht-answer:has(.ht-water) .ht-key { font: bold 4.4em Arial,sans-serif; gap: .27em; }
+.ht-answer:has(.ht-water) .ht-key b { font-size: .39em; }
+.ht-water svg { display: block; width: 100%; max-height: 21vh; }
+.ht-answer .live-figure { width: 100%; background: white; padding: .35em; border-radius: 12px; margin: 0; }
+.ht-answer p { text-align: start; line-height: 1.58; }
+.ht-dist { background: white; display: flex; flex-direction: column; border: 1px solid #dce6ef; }
+.ht-line { justify-content: space-between; flex-wrap: wrap; }
+.ht-line span { color: #536a84; font-size: .93em; }
+.ht-bars { display: grid; flex: 1; margin: .6em 0; gap: .2em; }
+.ht-row { display: grid; grid-template-columns: 3.1em minmax(0,auto) minmax(20%,1fr) 4em; align-items: center; gap: .6em; min-height: 3.15em; }
+.ht-row.no-label { grid-template-columns: minmax(0,auto) minmax(20%,1fr) 4em; }
+.ht-row > span { font-size: 1.22em; min-width: 3.6em; }
+.ht-tag { background: var(--tile); color: white; padding: .33em 0; text-align: center; border-radius: .52em; }
+.ht-row.right { margin: 0 -.58em; padding: 0 .58em; background: #e4f8ee; color: #056549; border-radius: .65em; }
+.ht-track { background: #e9eff6; border-radius: .4em; height: 1.2em; overflow: hidden; }
+.ht-fill { height: 100%; border-radius: inherit; background: #4d6990; }
+.ht-row:has(.live-opt-a) .ht-fill { background: #2054ae; }
+.ht-row:has(.live-opt-b) .ht-fill { background: #006c63; }
+.ht-row:has(.live-opt-c) .ht-fill { background: #aa411e; }
+.ht-row:has(.live-opt-d) .ht-fill { background: #703da1; }
+.ht-row.right .ht-track { background: #c8eadc; }
+.ht-row.right .ht-fill { background: #079665; }
+.ht-row strong { text-align: right; font-size: 1.5em; white-space: nowrap; }
+.ht-row small { font-size: .65em; }
+.ht-summary { border-top: 2px solid #e7edf5; padding-top: .6em; color: #05694f; }
+.ht-summary b { font-size: 1.7em; }
+.ht-footer { position: sticky; bottom: 0; z-index: 2; background: white; padding: .9em var(--pad); border-top: 1px solid #dce5ef; flex-wrap: wrap; }
+.ht-status { margin-right: auto; color: #45607c; font-size: .92em; }
+.ht-status:before { content: ''; display: inline-block; width: .6em; height: .6em; margin-right: .6em; background: #0b9974; border-radius: 50%; }
+.ht-footer .btn { font-size: 1em; padding: .58em 1.1em; }
+.ht-footer .btn-primary::after { content: ' →'; }
+.ht-review .live-error { color: #a0253b; margin-inline: var(--pad); }
+@media (max-width: 800px) {
+  .ht-columns { grid-template-columns: minmax(0,1fr); }
+  .ht-heading { align-items: flex-start; flex-direction: column; gap: .5em; }
+  .ht-heading h2 { font-size: 1.4em; }
+  .ht-nav span { display: none; }
+  .ht-nav { font-size: .8em; }
+  .ht-columns > section { padding: 1em; }
+  .ht-row,.ht-row.no-label { grid-template-columns: auto 1fr auto; gap: .3em; padding-block: .45em; }
+  .ht-row.no-label { grid-template-columns: 1fr auto; }
+  .ht-tag { width: 3em; }
+  .ht-track { grid-row: 2; grid-column: 1/-1; height: .6em; }
+  .ht-footer { gap: .5em; padding-block: .5em; }
+  .ht-footer .btn { font-size: .88em; padding: .45em; flex: auto; }
+  .ht-status { width: 100%; }
+}
+@media (min-width: 801px) {
+  .ht-row { grid-template-columns: 3.1em 5em 1fr 4em; }
+  .ht-row.no-label { grid-template-columns: 5em 1fr 4em; }
+  .ht-bars.wide .ht-row { grid-template-columns: 3.1em minmax(0,1fr) 4em; padding-block: .35em; gap: .3em .6em; }
+  .ht-bars.wide .ht-row.no-label { grid-template-columns: minmax(0,1fr) 4em; }
+  .ht-bars.wide .ht-track { grid-row: 2; grid-column: 1/-1; height: .6em; }
+}
+@media (min-width: 801px) {
+  .ht-review.compact .ht-heading { margin-block: 1.5vh; }
+  .ht-review.compact h2 { font-size: 1.32em; }
+  .ht-review.compact .ht-answer { padding: .7em; gap: .4em; }
+  .ht-review.compact .ht-answer h3 { font-size: 1.2em; }
+  .ht-review.compact .ht-key { font-size: 1.55em; }
+  .ht-review.compact .ht-key.long { font-size: 1.2em; }
+  .ht-review.compact .live-figure svg { max-height: 26vh; }
+  .ht-review.compact .ht-answer p { font-size: .94em; line-height: 1.4; }
+  .ht-review.compact .ht-footer { padding-block: .55em; }
+}
