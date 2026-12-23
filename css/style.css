@@ -3304,3 +3304,49 @@ ruby.rq-ruby rt {
   .period-picker { grid-template-columns: minmax(0,1fr); }
   .period-picker label { grid-template-columns: 5em minmax(0,1fr); align-items: center; }
 }
+
+/* ライブクイズの投影画面と回答端末 */
+.live-invite {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+  gap: 16px; background: #143554; color: white; padding: 18px; border-radius: 18px;
+  text-align: center;
+}
+.live-invite .live-qr { width: min(230px, 100%); padding: 8px; margin: 0; }
+.live-invite .live-code { color: #92f5db; font-size: clamp(32px, 6vw, 64px); letter-spacing: .12em; margin: 6px 0; }
+.live-invite > div { min-width: 0; }
+.live-clock { display: block; width: 100%; height: 10px; margin: 8px 0 14px; accent-color: #087b76; }
+.live-head:has(.is-low) + .live-clock { accent-color: #cc3f32; }
+.live-opt-a { --tile: #2054ae; }
+.live-opt-b { --tile: #006c63; }
+.live-opt-c { --tile: #aa411e; }
+.live-opt-d { --tile: #703da1; }
+.live-options .live-opt, .live-options .btn.live-choice.live-opt:disabled,
+.live-options .btn.live-choice.live-opt:hover {
+  background: var(--tile); color: white; border: 0; border-radius: 16px;
+  box-shadow: inset 0 -5px 0 #0002; overflow-wrap: anywhere;
+  min-width: 0; min-height: clamp(80px, 12vh, 132px); font-size: clamp(18px, 2vw, 28px);
+}
+.live-options .live-opt .live-opt-label { color: white; white-space: nowrap; font-size: 1em; }
+.live-options .btn.live-choice:not(:disabled):hover { filter: brightness(1.12); }
+.live-options .btn.live-choice.is-picked, .live-options .btn.live-choice.is-picked:disabled {
+  outline: 4px solid var(--text); outline-offset: 2px; opacity: 1;
+}
+.live-options .btn.live-choice:not(.is-picked):disabled { opacity: .73; }
+#screen-live-host .live-question { font-size: clamp(22px, 2.4vw, 34px); line-height: 1.4; }
+.live-board .live-rank { font-size: clamp(18px, 2.2vw, 30px); margin-bottom: 18px; }
+.live-board .live-rank td { padding: 12px 8px; overflow-wrap: anywhere; }
+.live-board .live-rank td:first-child, .live-board .live-rank .num { white-space: nowrap; }
+.live-board .live-rank tr:first-child td { background: #ffedac; color: #493710; font-weight: bold; }
+.live-podium { display: flex; gap: 8px; align-items: flex-end; justify-content: center; margin: 24px 0; }
+.live-place {
+  display: grid; flex: 1; min-width: 0; text-align: center; gap: 6px; background: #f7d6bf;
+  color: #4c2c1b; font-size: clamp(15px, 1.9vw, 24px); padding: 14px 5px; border-radius: 16px 16px 4px 4px;
+  overflow-wrap: anywhere; font-weight: bold;
+}
+.live-place strong { font-size: 1.4em; }
+.live-place.place-1 { background: #ffe58b; color: #543a00; padding-bottom: 52px; }
+.live-place.place-2 { background: #d8e7f9; color: #203e63; padding-bottom: 30px; }
+.live-podium .place-1:first-child + .place-2:nth-child(2) { order: -1; }
+@media (max-width: 479px) {
+  .live-options .live-opt { min-height: 68px; padding: 12px; }
+}
