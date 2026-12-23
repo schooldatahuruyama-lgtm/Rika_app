@@ -3486,3 +3486,89 @@ body:has(#screen-live-host:not([hidden]) .ht-review) > :is(.app-header,.link-ban
   .ht-review.compact .ht-answer p { font-size: .94em; line-height: 1.4; }
   .ht-review.compact .ht-footer { padding-block: .55em; }
 }
+
+/* ライブクイズの途中順位。16:9 の投影画面を基準に、横幅と高さの両方に合わせる。 */
+body:has(#screen-live-host:not([hidden]) .rk-stage) > :is(.app-header,.link-band) { display:none; }
+.page:has(#screen-live-host:not([hidden]) .rk-stage) { max-width:none; padding:0; }
+.rk-stage {
+  position:relative; isolation:isolate; overflow:hidden; display:flex; flex-direction:column;
+  min-height:100svh; font-size:clamp(14px,min(1.53vw,2.71vh),38px); font-weight:bold;
+  color:white; background:radial-gradient(ellipse at 50% 70%,#146488,#103958 50%,#09233f 85%);
+}
+.rk-lab,.rk-party { position:absolute; inset:0; z-index:-1; pointer-events:none; }
+.rk-lab svg { width:100%; height:100%; }
+.rk-header,.rk-footer,.rk-header>div,.rk-stage h2,.rk-rank,.rk-shift,.rk-flash { display:flex; align-items:center; }
+.rk-header,.rk-footer { padding:.52em 3.6vw; justify-content:space-between; gap:.7em; background:#0a1937da; }
+.rk-header { min-height:3.25em; border-bottom:1px solid #ffffff22; }
+.rk-header>div { gap:.65em; }
+.rk-header>div+div { color:#dceaff; font-size:.92em; }
+.rk-flask svg { width:1.3em; height:1.45em; vertical-align:middle; }
+.rk-header small { color:#c5d9eb; border-left:1px solid #68809a; padding-left:1em; }
+.rk-stage h2 { justify-content:center; margin:auto 0 0; color:white; font-size:2.42em; min-height:1.96em; gap:.38em; text-shadow:0 4px #06103688; letter-spacing:.04em; }
+.rk-stage h2 em { font:bold italic .98em Arial,sans-serif; color:#ffdc6d; letter-spacing:-.04em; }
+.rk-trophy svg { width:1.5em; height:1.6em; vertical-align:middle; }
+.rk-board { width:min(75%,57em); margin:0 auto auto; }
+.rk-board ol { list-style:none; padding:0; margin:0; display:grid; gap:.49em; }
+.rk-row,.rk-labels { display:grid; align-items:center; grid-template-columns:10% 10% 1fr 13% 17% 18%; text-align:center; }
+.rk-labels { min-height:2em; font-size:.83em; color:#d1e2ff; }
+.rk-labels span:nth-child(3),.rk-name { text-align:left; padding-left:.4em; }
+.rk-slot { background:#0a153958; border-radius:.82em; box-shadow:inset 0 0 0 1px #ffffff16; }
+.rk-slot.waiting .rk-row { visibility:hidden; animation:none; }
+.rk-row { position:relative; border-radius:inherit; background:linear-gradient(110deg,white,#e6efff); color:#10284c; box-shadow:0 .19em #91b5eb,0 .4em 1em #08102c52; min-height:3.3em; animation:rk-pop .48s cubic-bezier(.2,.8,.35,1.22) both; }
+.rk-row.gold { background:linear-gradient(110deg,#ffc646,#ffeb94 24%,#fff1b1 53%,#ffcf50); box-shadow:0 .23em #da891e,0 0 1.54em #ffc13760,inset 0 0 0 .12em #fff3ba; color:#41270c; }
+.rk-slot:first-child .rk-row { min-height:4.05em; }
+.rk-rank { justify-content:center; font:900 italic 1.91em Arial,sans-serif; gap:.12em; }
+.rk-rank small,.rk-total small { font:700 .46em sans-serif; margin-top:.6em; }
+.rk-name { font-size:1.45em; line-height:1.2; min-width:0; overflow-wrap:anywhere; }
+.gold .rk-name { font-size:1.7em; }
+.rk-row .rk-name.long { font-size:1.06em; }
+.rk-row img { width:100%; height:3.25em; object-fit:contain; filter:drop-shadow(0 3px 2px #0b17343a); }
+.rk-slot:first-child img { height:4em; }
+.rk-total { font:900 1.8em Arial,sans-serif; letter-spacing:-.035em; white-space:nowrap; }
+.rk-total small { margin-left:.22em; }
+.gold .rk-total { font-size:2em; }
+.rk-gain { font:700 1.32em Arial,sans-serif; color:#086650; }
+.rk-shift { font:700 1.08em Arial,sans-serif; justify-content:center; border-radius:2em; width:3.55em; height:1.7em; background:#dae4f8; color:#41557c; margin:auto; }
+.rk-shift.rise { background:#c8f5e6; color:#006049; }
+.gold .rk-shift { background:#096856; color:white; }
+.rk-crown { position:absolute; width:3em; left:-1.8em; top:-1.1em; transform:rotate(-22deg); filter:drop-shadow(0 4px 2px #622d2760); }
+.rk-crown svg { width:100%; }
+.rk-flash { min-height:2.7em; justify-content:center; color:#ffe479; text-align:center; overflow-wrap:anywhere; }
+.rk-footer { background:#0a1937; min-height:4em; border-top:1px solid #ffffff30; flex-wrap:wrap; }
+.rk-footer .btn { background:transparent; color:white; border:1.5px solid #7588a9; border-radius:.75em; font-size:.91em; padding:.55em 1.05em; min-height:2.7em; box-shadow:none; }
+.rk-footer .btn:hover { background:#274382; }
+.rk-footer .btn:nth-child(3) { margin-left:auto; }
+.rk-footer .rk-next { background:#61f5d6; color:#092e45; border:none; box-shadow:0 .15em #159992; font-size:1.04em; }
+.rk-footer .rk-next:hover { background:#98ffed; }
+.rk-next::after { content:' →'; }
+.rk-back::before { content:'← '; }
+.rk-stage .live-error:not(:empty) { margin:0; padding:.6em; color:white; background:#90233d; }
+.rk-party i { position:absolute; width:.31em; height:.62em; border-radius:2px; background:#ffdb64; animation:rk-fly 1.9s ease-out both; }
+.rk-party i:nth-child(3n) { background:#ff789d; }
+.rk-party i:nth-child(3n+1) { background:#64f7db; }
+.rk-party i:nth-child(5n) { background:#b890ff; }
+@keyframes rk-pop { from { opacity:0; transform:translateY(1em) scale(.87); } to { opacity:1; transform:none; } }
+@keyframes rk-fly { from { opacity:0; translate:0 -12em; rotate:0deg; } 25% { opacity:1; } to { translate:0 0; rotate:540deg; } }
+@media (prefers-reduced-motion:reduce) { .rk-stage .rk-row,.rk-party i { animation:none; } }
+@media(max-width:950px) {
+  .rk-board { width:89%; }
+  .rk-header small { display:none; }
+  .rk-footer .btn { padding:.5em; }
+}
+@media(max-width:670px) {
+  .rk-board { width:94%; }
+  .rk-stage h2 { font-size:1.55em; margin:1em 0 .5em; }
+  .rk-stage .rk-header { flex-wrap:wrap; justify-content:center; }
+  .rk-header>div+div { font-size:.85em; }
+  .rk-labels { font-size:.78em; grid-template-columns:11% 1fr 22% 24%; }
+  .rk-labels span:nth-child(2),.rk-labels span:nth-child(4) { display:none; }
+  .rk-row { grid-template-columns:11% 13% 1fr 22% 24%; min-height:5em; padding:.35em 0; }
+  .rk-rank,.rk-row .rk-total { font-size:1.18em; }
+  .rk-row .rk-name { font-size:1em; }
+  .rk-gain { font-size:.99em; }
+  .rk-shift { grid-column:3; grid-row:2; font-size:.82em; margin-left:.4em; }
+  .rk-rank,.rk-row img,.rk-total,.rk-gain { grid-row:1/3; }
+  .rk-crown { width:2em; left:-.5em; }
+  .rk-footer { display:grid; grid-template-columns:1fr 1fr; }
+  .rk-footer .btn { width:100%; }
+}
