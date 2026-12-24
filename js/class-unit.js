@@ -32,7 +32,7 @@
           timer = setTimeout(() => { resolve({ status: 'offline' }); if (controller) controller.abort(); }, config.timeoutMs);
         });
         const response = (async () => {
-          const init = { method: 'GET', redirect: 'error' };
+          const init = { method: 'GET', redirect: 'error', cache: 'no-store' };
           if (controller) init.signal = controller.signal;
           const res = await fetch(config.dbUrl.replace(/\/$/, '') + '/' + path + '.json?auth=' + encodeURIComponent(token), init);
           if (res.status === 401 || res.status === 403) return { status: 'denied' };
@@ -64,12 +64,16 @@
         const result = await request('classes/' + id, token);
         if (result.status !== 'ok') return result;
         const value = isObject(result.value) ? result.value : {};
-        list.push({ id, year: value.year, name: value.name });
+        list.push({ id, year: value.year, name: value.name, homework: value.rikaHomework });
       }
       const chosen = pickClass(list);
+      // 複数クラス所属なら、最新年度の中で最後に配信された家庭学習を優先する。
+      const homework = list.filter(c => c.year === chosen.year && isObject(c.homework) &&
+        typeof c.homework.unitId === 'string' && typeof c.homework.areaId === 'string')
+        .sort((a,b) => (b.homework.updatedAt || 0) - (a.homework.updatedAt || 0))[0]?.homework || null;
       const unit = await request('rika/classUnit/' + chosen.id, token);
       if (unit.status !== 'ok') return unit;
-      return { status: 'ok', unitId: clean(unit.value), classId: chosen.id };
+      return { status: 'ok', unitId: clean(unit.value), classId: chosen.id, homework };
     }
 
     function load() {
