@@ -891,15 +891,19 @@
     if (!state.account || !profile || !state.classUnitSeen) return;
     const unitId = state.classUnitSeen.unitId;
     const unit = unitId && state.reg.unit(unitId);
-    const before = { unitId: profile.unitId, classUnitApplied: profile.classUnitApplied, classUnitAppliedAt: profile.classUnitAppliedAt };
-    if (!unit) {
-      if (profile.classUnitApplied === undefined) return;
-      delete profile.classUnitApplied;
-      profile.classUnitAppliedAt = Date.now();
-    } else {
-      if (profile.classUnitApplied === unitId) return;
-      profile.unitId = unitId;
-      profile.classUnitApplied = unitId;
+    const homework = state.classUnitSeen.homework;
+    const changed = (homework?.unitId || '') !== (profile.classHomework?.unitId || '') ||
+      (homework?.areaId || '') !== (profile.classHomework?.areaId || '');
+    const before = { classHomework: profile.classHomework, unitId: profile.unitId, classUnitApplied: profile.classUnitApplied, classUnitAppliedAt: profile.classUnitAppliedAt };
+    const unitChanged = unit ? profile.classUnitApplied !== unitId : profile.classUnitApplied !== undefined;
+    if (!unitChanged && !changed) return;
+    if (homework) profile.classHomework = homework;
+    else delete profile.classHomework;
+    if (unitChanged) {
+      if (unit) {
+        profile.unitId = unitId;
+        profile.classUnitApplied = unitId;
+      } else delete profile.classUnitApplied;
       profile.classUnitAppliedAt = Date.now();
     }
     if (!save()) {
@@ -908,10 +912,18 @@
       });
       return;
     }
-    if (['home', 'map', 'record', 'settings', 'units'].includes(state.screen)) {
+    if (state.screen === 'home' || unitChanged && ['map', 'record', 'settings', 'units'].includes(state.screen)) {
       go(state.screen, state.params);
-      if (unit) message('先生が決めた単元「' + unit.title + '」にしました。', 'ok');
+      if (unitChanged && unit && !homework) message('先生が決めた単元「' + unit.title + '」にしました。', 'ok');
     }
+  }
+
+  function refreshHomework() {
+    if (state.screen !== 'home' || !state.account || !state.classUnit || document.hidden ||
+        root.navigator.onLine === false || document.querySelector('dialog[open]')) return;
+    if (lastClassUnit !== null && Date.now() - lastClassUnit < 15000) return;
+    lastClassUnit = Date.now();
+    void loadClassUnit();
   }
 
   async function loadClassUnit() {
@@ -922,7 +934,9 @@
     if (state.classUnit !== client || state.account !== account || state.switchBlocked || pendingSwitch || reloading ||
         state.link.savedUid() !== account.uid) return;
     if (result.status === 'ok') {
-      state.classUnitSeen = { unitId: result.unitId, classId: result.classId };
+      const h = result.homework;
+      const homework = h && RQ.study.scope(state.reg, h.unitId, h.areaId) ? { unitId: h.unitId, areaId: h.areaId } : null;
+      state.classUnitSeen = { unitId: result.unitId, classId: result.classId, homework };
       applyClassUnit();
     }
   }
@@ -1282,7 +1296,7 @@
     section.replaceChildren();
     section.hidden = false;
     state.screen = screen;
-    if (screen === 'home') scheduleAppUpdate();
+    if (screen === 'home') { scheduleAppUpdate(); refreshHomework(); }
     state.params = p;
     message('');
     updateHeader();
@@ -1624,7 +1638,9 @@
         } else await syncAccount(true);
         updateLinkBand();
       };
-      root.addEventListener('online', () => refresh());
+      root.setInterval(refreshHomework, 30000);
+      root.addEventListener('online', () => { refresh(); refreshHomework(); });
+      document.addEventListener('visibilitychange', refreshHomework);
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') refresh();
       });
