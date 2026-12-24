@@ -146,12 +146,33 @@
     return svg;
   }
 
+  // 追加バッジは図柄を内蔵し、オフラインでも同じ盾を表示する。
+  function scienceMedal(def, got, px) {
+    const svg = svgEl('svg', { viewBox: '0 0 48 48', 'aria-hidden': 'true',
+      style: 'width:' + px + 'px;height:' + px + 'px;max-width:100%;max-height:100%' });
+    const edge = got ? '#ffc035' : '#95a2b3';
+    svg.append(svgEl('path', { d: 'M24 2Q35 8 45 8L43 27Q41 39 24 46Q7 39 5 27L3 8Q13 8 24 2Z', fill: 'currentColor', stroke: edge, 'stroke-width': 3 }));
+    svg.append(svgEl('path', { d: 'M24 6L40 11L39 26Q37 35 24 41Q11 35 9 26L8 11Z', fill: '#102353', 'fill-opacity': .26, stroke: '#fff', 'stroke-width': 1.3 }));
+    if (def.symbol) {
+      svg.append(svgEl('path', { d: def.symbol, transform: 'translate(11 9) scale(1.08)', fill: 'none', stroke: 'white',
+        'stroke-width': 2.1, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+    } else {
+      const glyph = svgEl('text', { x: 24, y: 22, 'text-anchor': 'middle', 'dominant-baseline': 'central',
+        'font-size': Math.min(18, 44 / def.glyph.length), 'font-weight': 900, fill: 'white' });
+      glyph.textContent = def.glyph;
+      svg.append(glyph);
+    }
+    svg.append(svgEl('path', { d: 'M24 32l4 3-4 3-4-3Z', fill: got ? '#ffde69' : 'white' }));
+    return svg;
+  }
+
   // バッジの絵（assets/images/badges/<id>.png、size px の正方形。省略時 44）。取っていなければ灰色（CSS）。
   // 画像が読めなければ SVG メダルに置きかえる。名前は親の aria-label が持つので画像の alt は空。ふりがなは付けない
   function badgeMedal(def, earnedState, size) {
     const got = !!earnedState;
     const px = Number(size) > 0 ? Number(size) : 44;
-    const img = el('img', {
+    const img = def.symbol || def.shield
+      ? scienceMedal(def, got, px) : el('img', {
       class: 'badge-img', src: 'assets/images/badges/' + def.id + '.png', alt: '', width: px, height: px, draggable: 'false',
       onerror: () => { if (img.parentNode) img.replaceWith(badgeMedalSvg(def)); },
     });
