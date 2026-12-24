@@ -480,7 +480,13 @@
       const select = el('select', { id: 'teacher-class', class: 'text-input', disabled: classBusy || !classes.length },
         classes.map((c) => el('option', { value: c.id, text: c.year + ' 年度 ' + c.name })));
       select.value = chosenClass;
-      select.addEventListener('change', () => { chosenClass = select.value; });
+      select.addEventListener('change', () => {
+        chosenClass = select.value;
+        ctx.state.teacherClass = null;
+        selectedId = null;
+        classStatus = '';
+        paint();
+      });
       return card([
         cardTitle('授業ログのクラスから読みこむ'),
         el('label', { class: 'field-label', for: 'teacher-class', text: 'クラス' }), select,
@@ -551,12 +557,23 @@
         if (selectedId && detailBox.firstChild && detailBox.scrollIntoView) detailBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
       };
 
+      const target = verifiedTeacher && !classBusy && classes.find(c => c.id === chosenClass);
+      const assignment = target ? {
+        target,
+        publish: async range => {
+          if (!isCurrent() || !ctx.state.teacherUnlocked || chosenClass !== target.id) return false;
+          const result = await client.publishHomework(target.id, range, account.uid);
+          if (!isCurrent() || result.status !== 'ok') return false;
+          target.homework = result.value;
+          return true;
+        },
+      } : null;
       const imports = importsOf(ctx);
       const children = [
         H.topBar('先生用の確認画面', '設定', () => ctx.go('settings')),
         el('p', { class: 'caution', text: loaded ? 'クラスの今の状態を表示します。読みこんだ一覧は、この端末に保存しません。' : CAUTION }),
         progressCard(),
-        ...(RQ.uiStudy ? [RQ.uiStudy.teacherCard(ctx, entries, loaded)] : []),
+        ...(RQ.uiStudy ? [RQ.uiStudy.teacherCard(ctx, entries, loaded, assignment)] : []),
         card([
           cardTitle('記録を合わせて見る'),
           el('p', { text: imports.length > 0 ? '読みこんだ記録ファイル: ' + imports.length + ' 件' : '読みこんだ記録ファイルはありません。' }),
