@@ -26,9 +26,15 @@
     try { root.history.replaceState(root.history.state, '', root.location.href.split('#')[0]); } catch (_) {}
   }
 
+  function classRange(ctx) {
+    if (!ctx.account) return null;
+    const h = ctx.state.classUnitSeen ? ctx.state.classUnitSeen.homework : currentProfile(ctx.store)?.classHomework;
+    return h && study.scope(ctx.reg, h.unitId, h.areaId);
+  }
+
   function rangeOf(ctx) {
     const saved = currentProfile(ctx.store)?.studyRange;
-    return (saved && study.scope(ctx.reg, saved.unitId, saved.areaId)) ||
+    return classRange(ctx) || (saved && study.scope(ctx.reg, saved.unitId, saved.areaId)) ||
       study.scope(ctx.reg, ctx.classUnitId || ctx.unitId);
   }
 
@@ -49,6 +55,7 @@
   function home(ctx) {
     const range = rangeOf(ctx);
     const profile = currentProfile(ctx.store);
+    const homework = classRange(ctx);
     const assigned = profile.studyRange || ctx.classUnitId;
     const wrap = el('div', { class: 'qh' });
     const go = screen => () => ctx.go(screen);
@@ -72,7 +79,7 @@
       ['単元をえらぶ', go('units')],
       n > 1 && [n + '問に挑戦', play('three')],
       range && study.select(ctx.reg, ctx.record, range, 'challenge').length && ['発展問題にチャレンジ', play('challenge')],
-      profile.studyRange && ['指定を外す', () => { setRange(ctx, null); ctx.go('home'); }],
+      !homework && profile.studyRange && ['指定を外す', () => { setRange(ctx, null); ctx.go('home'); }],
     ]);
     const more = () => menu('メニュー', [
       ['設定', go('settings')],
@@ -110,7 +117,7 @@
       meter.style.width = (total ? Math.min(100, 100 * done / total) : 0) + '%';
       wrap.append(el('section', { class: 'qh-hero' }, [
         svgBox(art, 'qh-art').firstElementChild,
-        el('div', { class: 'qh-tag' }, [icon('book'), assigned ? '先生の指定範囲' : '今の単元']),
+        el('div', { class: 'qh-tag' }, [icon('book'), homework ? '先生からの家庭学習' : assigned ? '先生の指定範囲' : '今の単元']),
         el('h2', { text: range.areaId ? range.title.split(' ／ ').pop() : range.title }),
         el('p', { text: stage.title }),
         el('p', { text: cleared ? 'クリア済み' : done + ' / ' + total + ' 問完了' + (done < total ? '　あと' + (total - done) + '問' : '') }),
@@ -321,15 +328,15 @@
     };
   }
 
-  function teacherCard(ctx, entries, loaded) {
+  function teacherCard(ctx, entries, loaded, assignment) {
     const units = RQ.units.list(ctx.reg, ctx.curriculum).filter(u => u.ready);
     if (!units.length) return note('指定できる単元がありません。');
     const p = currentProfile(ctx.store);
-    const saved = p?.studyRange;
+    const saved = assignment ? assignment.target.homework : p?.studyRange;
     const unit = el('select', { 'aria-label': '家庭学習の単元' }, units.map(u => el('option', { value: u.id, text: u.title })));
     const area = el('select', { 'aria-label': '家庭学習の領域' });
     const container = el('div', { class: 'study-report' });
-    unit.value = [loaded?.classUnit, saved?.unitId, ctx.unitId, units[0].id].find(id => units.some(u => u.id === id));
+    unit.value = [saved?.unitId, loaded?.classUnit, ctx.unitId, units[0].id].find(id => units.some(u => u.id === id));
     const output = el('div', { class: 'period-results' });
     const picker = RQ.period.dateControls(el, ctx.now, showResults);
     const studentData = entries.map(({ profile, rec }) => {
@@ -389,14 +396,43 @@
         catch (_) { input.focus(); input.select(); ctx.message('選択したリンクをコピーしてください。', 'warn'); }
       }, 'btn-primary btn-block');
       showResults();
+      const status = el('p', { role: 'status' });
+      const target = assignment?.target;
+      const controls = el('div', { class: 'stack' });
+      function update() {
+        const h = target.homework;
+        const current = h && study.scope(ctx.reg, h.unitId, h.areaId);
+        const same = current && current.unitId === range.unitId && current.areaId === range.areaId;
+        controls.replaceChildren(
+          el('strong', { text: target.year + '年度 ' + target.name + ' の家庭学習' }),
+          note(current ? '配信中　' + current.title : '現在の配信はありません。'),
+          button(same ? 'ホームに反映済み' : '「' + range.title + '」をホームに反映', () => publish(range), 'btn-primary btn-block', { disabled: !!same }),
+          status,
+          note('授業ログで参加している生徒のホームに自動で表示します。授業の単元は変わりません。'),
+        );
+        if (h) controls.append(button('家庭学習の配信を解除', () => publish(null), 'btn-quiet btn-block'));
+      }
+      async function publish(value) {
+        controls.querySelectorAll('button').forEach(b => { b.disabled = true; });
+        unit.disabled = area.disabled = true;
+        status.textContent = '保存しています…';
+        const ok = await assignment.publish(value);
+        unit.disabled = area.disabled = false;
+        if (!controls.isConnected) return;
+        status.textContent = ok ? (value ? '生徒のホームに配信しました。' : '配信を解除しました。') :
+          '配信を確認できませんでした。通信と先生のログインを確認し、先生画面を開き直してください。';
+        update();
+      }
+      if (target) update();
+      else controls.append(note('自動配信には授業ログの先生アカウントでログインし、クラスを選んでください。'));
       container.replaceChildren(
-        note('生徒がリンクを開くと、ホームの練習範囲が切り替わります。次のリンクを開くか指定を外すまで有効です。'),
-        input, copy,
-        el('details', null, [el('summary', { text: '配布用QRコード' }),
+        controls,
+        el('details', null, [el('summary', { text: '個別配布用のリンク・QRコード' }),
+          note('クラスの家庭学習が配信中の場合は、そちらが優先されます。'), input, copy,
           qr ? svgBox(RQ.qr.svg(qr, { scale: 8, margin: 4 }), 'live-qr') : note('リンクをコピーして配布してください。')]),
         el('h3', { text: '学習記録' }), picker.root, output,
       );
-      if (p && !loaded) container.append(button('このプロフィールにも指定する', () => {
+      if (p && !loaded && !target) container.append(button('このプロフィールにも指定する', () => {
         setRange(ctx, range);
         ctx.message('練習範囲を設定しました。', 'ok');
       }, 'btn-block'));
@@ -407,5 +443,5 @@
     return card([cardTitle('家庭学習の範囲'), unit, area, container], 'study-teacher');
   }
 
-  RQ.uiStudy = { acceptLink, rangeOf, home, icon, hints, feedback, growth, track, teacherCard };
+  RQ.uiStudy = { acceptLink, rangeOf, classRange, home, icon, hints, feedback, growth, track, teacherCard };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
