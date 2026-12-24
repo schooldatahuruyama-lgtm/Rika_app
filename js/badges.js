@@ -29,6 +29,34 @@
   function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   function isFiniteNumber(x) { return typeof x === 'number' && Number.isFinite(x); }
 
+  // 各単元で最初の1ステージをクリア。順番・基本と自由練習の区別は問わない。
+  const unitBadges = [
+    ['basics', '観察と実験の基本', '観察の達人', '観', 'green', 'M16 10a6 6 0 1 1-12 0 6 6 0 1 1 12 0M14 14l7 7M7 10h6M10 7v6'],
+    ['light', '光の世界', '光の探検家', '光', 'blue', 'M3 6l9 12 9-12M3 20h18M15 7l6-1-1 6M12 4v2m0 4v2'],
+    ['sound', '音の世界', '音の調査員', '音', 'blue', 'M3 10v4M7 6v12M12 3v18M17 7v10M21 10v4'],
+    ['force', '力のはたらき', '力の使い手', '力', 'blue', 'M3 8h17l-5-5M20 8l-5 5M21 17H4l4 4M4 17l4-4'],
+    ['substance', '身のまわりの物質', '物質ハンター', '物', 'purple', 'M3 7l9-4 9 4v10l-9 4-9-4ZM3 7l9 5 9-5M12 12v9'],
+    ['solution', '水溶液', '溶け方研究員', '液', 'purple', 'M12 2Q5 11 5 14a7 7 0 0 0 14 0Q19 11 12 2ZM9 14q0 3 3 3'],
+    ['state-change', '状態変化', '変化の目撃者', '変', 'purple', 'M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0ZM17 6h3m-3 4h2M12 16v2'],
+    ['plants', '植物のなかま', '植物博士の卵', '葉', 'green', 'M5 18Q0 5 21 3Q20 23 5 18ZM3 21L16 8M10 14v-4m0 4h5'],
+    ['animals', '動物のなかま', '動物ウォッチャー', '動', 'green', 'M4 12Q11 2 17 11l5-4v10l-5-4Q11 22 4 12ZM9 11v.4M14 9q-2 3 0 6'],
+    ['volcano', '火山と地震', '火山調査隊', '火', 'orange', 'M2 20L9 9h6l7 11ZM6 15l4-2 3 3 3-3 3 2M12 5V2M8 6 5 3M16 6l3-3'],
+    ['strata', '地層と大地の変化', '地層の読み手', '層', 'orange', 'M2 7l10-4 10 4-10 4ZM2 12l10 4 10-4M2 17l10 4 10-4'],
+    ['chemical-change', '化学変化と原子・分子', '分子ビルダー', '分', 'purple', 'M8 3h8M10 3v7L4 21h16l-6-11V3M8 15h8M11 18h.1'],
+    ['body', '生物のからだのつくりとはたらき', 'からだ探検隊', '体', 'green', 'M12 21C-7 7 8 0 12 7c4-7 19 0 0 14ZM5 12h4l2-3 2 6 2-3h4'],
+    ['electricity', '電流とその利用', '電流エンジニア', '電', 'blue', 'M14 2 4 14h7l-1 8 10-12h-7Z'],
+    ['weather', '天気とその変化', '空の観測員', '空', 'orange', 'M6 15a4 4 0 0 1 0-8 6 6 0 0 1 12 1 3.5 3.5 0 0 1 0 7ZM8 18l-1 3m6-3-1 3m6-3-1 3'],
+    ['motion', '運動とエネルギー', 'エネルギー研究員', '速', 'blue', 'M3 18a10 10 0 0 1 18 0ZM12 15l5-6M12 8v1M6 11l1 1'],
+    ['ion', '化学変化とイオン', 'イオン探偵', '電荷', 'purple', 'M3 8h8M7 4v8m5 4h9M4 17l13-13'],
+    ['heredity', '生命の連続性', '生命の追跡者', '命', 'green', 'M5 2c0 11 14 9 14 20M19 2C19 13 5 11 5 22M7 5h10M8 18h8M10 9h4'],
+    ['space', '地球と宇宙', '宇宙飛行士', '宇', 'orange', 'M19 12a7 7 0 1 1-14 0 7 7 0 1 1 14 0M5 12q-10 11 8 3T19 9'],
+    ['nature', '自然と人間', '地球の守り手', '地', 'green', 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18M12 3q-8 9 0 18 8-9 0-18'],
+  ].map(([unit, name, title, glyph, color, symbol]) => ({
+    id: 'explore-' + unit, title, glyph, color, symbol,
+    description: '「' + name + '」でステージを1つクリアしよう。',
+    test: s => s.startedUnits.has(unit),
+  }));
+
   const DEFS = [
     { id: 'first-clear', title: 'はじめの一歩', glyph: '1', color: 'blue', description: '最初のステージをクリアしよう。', test: (s) => s.clearedStages >= 1 },
     { id: 'clear-5', title: 'ステージ 5', glyph: '5', color: 'blue', description: 'ステージを 5 つクリアしよう。', test: (s) => s.clearedStages >= 5 },
@@ -54,6 +82,14 @@
     { id: 'live-top5', title: 'ライブ トップ 5', glyph: '5位', color: 'green', description: 'ライブクイズで 5 位以内に入ろう。', test: (s) => s.bestLiveRank >= 1 && s.bestLiveRank <= 5 },
     { id: 'live-top3', title: 'ライブ トップ 3', glyph: '3位', color: 'orange', description: 'ライブクイズで 3 位以内に入ろう。', test: (s) => s.bestLiveRank >= 1 && s.bestLiveRank <= 3 },
     { id: 'live-first', title: 'ライブ 1 位', glyph: '1位', color: 'orange', description: 'ライブクイズで 1 位になろう。', test: (s) => s.bestLiveRank === 1 },
+    ...unitBadges,
+    { shield: true, id: 'reader-1', title: '解説デビュー', glyph: '読', color: 'green', description: '1つのステージの解説を最後まで読もう。', test: s => s.lessonsRead >= 1 },
+    { shield: true, id: 'answers-10', title: 'まずは10問', glyph: '10', color: 'blue', description: '予想を除いて問題に10回答えよう。', test: s => s.answers >= 10 },
+    { shield: true, id: 'answers-50', title: '挑戦者50', glyph: '50', color: 'blue', description: '予想を除いて問題に50回答えよう。', test: s => s.answers >= 50 },
+    { shield: true, id: 'retry-5', title: '再挑戦の星', glyph: '↺5', color: 'pink', description: 'まちがえた後の類題で5回正解しよう。', test: s => s.retryCorrect >= 5 },
+    { shield: true, id: 'live-debut', title: 'ライブデビュー', glyph: 'LIVE', color: 'pink', description: 'ライブクイズで最初の結果を残そう。', test: s => s.liveResults >= 1 },
+    { shield: true, id: 'reader-15', title: '理科の読書家', glyph: '読15', color: 'green', description: '15のステージで解説を読み終えよう。', test: s => s.lessonsRead >= 15 },
+    { shield: true, id: 'stars-100', title: '星空コレクター', glyph: '★100', color: 'orange', description: '星を合計100個あつめよう。', test: s => s.totalStars >= 100 },
   ];
 
   function def(id) {
@@ -73,7 +109,7 @@
         });
       });
       const list = typeof reg.stagesInOrder === 'function' ? arr(reg.stagesInOrder(u.id)) : [];
-      return list.filter((s) => isObject(s) && typeof s.id === 'string').map((s) => ({ id: s.id, free: freeIds.has(s.id) }));
+      return { unitId: u.id, stages: list.filter((s) => isObject(s) && typeof s.id === 'string').map((s) => ({ id: s.id, free: freeIds.has(s.id) })) };
     });
   }
 
@@ -118,11 +154,12 @@
     let clearedUnits = 0;
     // clearedStages・totalStars・perfectStages は free のステージ（プリント・ドリルなど）も数える。
     // clearedUnits（単元マスター）は free のステージ（領域 free かステージ free）を除いた基本のステージが全部クリアなら数える
-    units.forEach((list) => {
+    const startedUnits = new Set();
+    units.forEach(({ unitId, stages: list }) => {
       let all = list.some((x) => !x.free);
       list.forEach(({ id, free }) => {
         const s = stageOf(id);
-        if (s.status === 'cleared') clearedStages += 1;
+        if (s.status === 'cleared') { clearedStages += 1; startedUnits.add(unitId); }
         else if (!free) all = false;
         if (isFiniteNumber(s.stars)) {
           totalStars += s.stars;
@@ -144,6 +181,7 @@
       .map((x) => x.rank);
 
     return {
+      startedUnits,
       clearedStages,
       clearedUnits,
       perfectStages,
