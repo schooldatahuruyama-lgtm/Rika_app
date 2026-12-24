@@ -370,9 +370,34 @@
 
   // ---- ホーム ----
 
+  function homeStats(ctx) {
+    const rec = ctx.record;
+    const recent = earnedBadges(rec).slice(0, 3);
+    const count = RQ.badges.count(rec);
+    const remaining = Math.max(0, RQ.xp.nextLevelXp(rec.level, ctx.config) - rec.xp);
+    const medals = recent.map(({ def }) => badgeMedal(def, true, 34));
+    const label = 'バッジ ' + count + '個';
+    return el('div', { class: 'qh-stats' }, [
+      button([
+        el('strong', { text: 'Lv ' + rec.level }),
+        el('small', { text: '次まで ' + remaining + ' XP' }),
+      ], () => ctx.go('record'), 'qh-level', {
+        'aria-label': 'レベル ' + rec.level + '、次まで ' + remaining + ' XP。学習記録を開く',
+      }),
+      button([
+        ...medals,
+        el('span', { text: label }),
+      ], () => ctx.go('record', { tab: 'badges' }), 'qh-awards', {
+        'aria-label': label + (recent.length ? '、最近獲得したバッジは' + recent.map(x => x.def.title).join('、') : '') + '。バッジ一覧を開く',
+      }),
+    ]);
+  }
+
   function renderHome(section, ctx) {
     RQ.uiStudy.acceptLink(ctx);
-    section.append(RQ.uiStudy.home(ctx));
+    const home = RQ.uiStudy.home(ctx);
+    home.querySelector('.intro').append(homeStats(ctx));
+    section.append(home);
     const header = document.querySelector('.header-inner');
     const logo = el('span', { class: 'qh-logo' }, RQ.uiStudy.icon('flask'));
     const live = el('button', { type: 'button', class: 'qh-live', onclick: () => {
@@ -1753,7 +1778,7 @@
   // 進捗（単元ごと・領域ごとのクリア数）、理解度の目安（単元ごと。経験値とは別のカード）、いまのがんばり
   // （レベル・連続学習・バッジの数）、バッジの一覧、取り組み履歴。教材のある単元はすべて出す。履歴は長くなるので一番下に置く。
 
-  function renderRecord(section, ctx) {
+  function renderRecord(section, ctx, params) {
     const rec = ctx.record;
     const readyItems = RQ.units.list(ctx.reg, ctx.curriculum).filter((x) => x.ready);
     const now = ctx.now();
@@ -1783,7 +1808,7 @@
       body.replaceChildren(detailBox);
       if (i === 0) body.append(statusCard(ctx, rec, now, today, false));
     }
-    section.append(switcher('記録の種類', ['進み具合', '理解度', 'バッジ', '履歴'], 0, show), body);
+    section.append(switcher('記録の種類', ['進み具合', '理解度', 'バッジ', '履歴'], params?.tab === 'badges' ? 2 : 0, show), body);
   }
 
   // 最近の履歴とバッジを少しずつ表示し、ページを変えても現在位置を見失わないようにする。
