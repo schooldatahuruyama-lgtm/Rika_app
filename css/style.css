@@ -3449,3 +3449,64 @@ body:has(:is(#screen-map,#screen-record,#screen-units):not([hidden])) :is(.page,
 .rq-board .rq-pager {display:flex;align-items:center;justify-content:center;gap:15px;margin-top:12px}
 .rq-pager .btn {min-height:44px;padding:6px 14px}
 body:has(:is(#screen-map,#screen-record,#screen-units):not([hidden])) .page {padding-block:14px 18px}
+
+/* 解説・問題。スマホは文書順、タブレットは図を見ながら操作する。 */
+.lesson-copy > .btn-primary,.answer-controls > .btn-block,.problem-card > .feedback {margin-top:16px}
+.board-actions {display:flex;flex-wrap:wrap;gap:10px}
+.board-actions .btn-primary {flex:1 1 240px}
+@media (min-width:740px) {
+  body:has(:is(#screen-lesson,#screen-problem):not([hidden])) :is(.page,.header-inner) {
+    width:min(94%,1240px);max-width:none;padding-inline:0;
+  }
+  .page:has(:is(#screen-lesson,#screen-problem):not([hidden])) {padding-block:14px 22px}
+  :is(#screen-lesson,#screen-problem) .learn-bar {min-width:0;padding:2px 0}
+  :is(#screen-lesson,#screen-problem) .learn-title {font-size:clamp(20px,2.3vw,26px);color:#133453}
+  :is(#screen-lesson,#screen-problem) .btn-quiet {min-height:46px;font-size:16px}
+  #screen-problem:not([hidden]) {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px 18px}
+  #screen-problem .problem-head {margin:0;flex-wrap:nowrap}
+  #screen-problem .phase-tag {font-size:16px}
+  #screen-problem .problem-card,.lesson-card:not(.tutor-card) {
+    display:grid;grid-template-columns:minmax(0,1.18fr) minmax(0,1fr);
+    align-items:start;align-content:start;column-gap:clamp(16px,2.4vw,34px);
+    border-radius:20px;border:1px solid #d5e2ee;box-shadow:0 3px 0 #dce6ef;
+    padding:clamp(15px,2vw,26px);color:#142f48;
+  }
+  #screen-problem .problem-card {grid-column:1/-1;margin:0;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr)}
+  .lesson-card:not(.tutor-card) {align-items:center}
+  .lesson-card:not(:has(.figure-box)) .lesson-copy {grid-column:1/-1;width:min(100%,50em);margin:auto}
+  .lesson-copy .card-count {display:inline-block;padding:6px 15px;border-radius:24px;background:#d9f7ef;color:#086858}
+  .lesson-copy .lesson-text,.problem-card .prompt {font-size:clamp(19px,2vw,24px);line-height:1.7}
+  .lesson-copy .term-list {gap:8px;margin-top:16px}
+  .lesson-copy .term-list-label {flex-basis:100%;font-weight:bold;color:#48637b}
+  .lesson-copy .btn-primary {margin-top:24px}
+  .lesson-card .anim-box,.lesson-card .figure-box,.problem-card .figure-box {margin:0;min-width:0}
+  .lesson-card .anim-box,.problem-card .figure-box,.lesson-card>.figure-box {align-self:start;position:sticky;top:12px}
+  .lesson-card .anim-toggle {margin:8px auto 0;display:flex}
+  .lesson-dialog,.lesson-dialog.has-tutor {width:min(94vw,1200px)}
+  #screen-problem .problem-card>* {min-width:0}
+  .problem-card .prompt {grid-column:1;grid-row:1}
+  .problem-card .study-help {grid-column:1;grid-row:2}
+  .problem-card .problem-widget {grid-column:2;grid-row:1/4;min-width:0}
+  .problem-card .choice-list {margin:0;gap:10px}
+  .problem-card .choice-btn {min-height:56px;font-size:19px}
+  .problem-card>.feedback {grid-column:1;grid-row:3;margin:0;padding:15px}
+  #screen-problem .problem-card:has(.figure-box) {grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+  .problem-card:has(.figure-box) .problem-widget {display:contents}
+  .problem-card:has(.figure-box) :is(.prompt,.study-help,.answer-controls,.feedback) {grid-column:2;min-width:0}
+  .problem-card:has(.figure-box) .answer-controls {grid-row:3}
+  .problem-card:has(.figure-box) .feedback {grid-row:4;margin-top:10px}
+  .problem-card .figure-box {grid-column:1;grid-row:1/6}
+  .problem-card:has(.feedback) .answer-controls > :is(.btn-row,.btn-block) {display:none}
+  .problem-card .live-value {padding:12px 14px;background:#eaf4ff;border-radius:12px;margin:0;line-height:1.55}
+  .problem-card .study-help .btn {width:auto;color:var(--blue-dark);background:var(--blue-soft);border:none}
+  .board-actions {justify-content:flex-end;align-items:center}
+  .board-actions .btn-primary {max-width:380px;order:1}
+  #screen-lesson .tutor-card {padding:8px}
+}
+/* 外部ボードは教材側が高さを決めるので、操作をボードの上に配置する。 */
+@media (min-width:740px) {
+  #screen-lesson:not([hidden]):has(.tutor-card) {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 20px}
+  #screen-lesson .board-actions {grid-column:2;grid-row:1;margin:0}
+  #screen-lesson .board-actions .btn {width:auto;flex:auto;font-size:16px;min-height:46px}
+  #screen-lesson .tutor-card {grid-column:1/-1;margin:0}
+}
