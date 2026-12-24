@@ -885,7 +885,7 @@
       section.append(card(el('p', { text: '準備中' })));
       return;
     }
-    const saved = currentProfile(ctx.store)?.studyRange;
+    const saved = RQ.uiStudy.classRange(ctx) || currentProfile(ctx.store)?.studyRange;
     const assigned = saved?.unitId === unit.id && areas.find(a => a.id === saved.areaId);
     const back = params?.stageId;
     const focusArea = areaOfStage(unit, back) || assigned || areaOfStage(unit, quest?.stageId) || areas[0];
