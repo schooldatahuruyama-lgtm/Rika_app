@@ -1176,10 +1176,10 @@
   }
 
   // 解説カードの中身（図、文、カードに出てきた大切な言葉の一覧）
-  function lessonCardBody(card) {
+  function lessonCardBody(card, index, total, next) {
     const children = [];
     const figure = lessonFigure(card);
-    if (figure) children.push(figure);
+
     children.push(richParagraph('lesson-text', card.text));
     const terms = RQ.richtext.terms(card.text);
     if (terms.length > 0) {
@@ -1187,7 +1187,9 @@
         el('span', { class: 'term-list-label', text: '大切な言葉' }),
       ].concat(terms.map((t) => el('span', { class: 'term-chip', text: t })))));
     }
-    return children;
+    const count = el('p', { class: 'card-count', text: '解説　' + (index + 1) + ' / ' + total });
+    const copy = el('div', { class: 'lesson-copy' }, [count, ...children, next]);
+    return [figure, copy];
   }
 
   // 「解説を見る」で開く解説のステージ: ステージの warmup・main・retry はそのステージ、
@@ -1313,9 +1315,7 @@
       body.replaceChildren();
       if (failed) body.append(tutorFailNote());
       (stage.lessons || []).forEach((c, i) => {
-        body.append(card([
-          el('p', { class: 'muted', text: (i + 1) + ' / ' + stage.lessons.length }),
-        ].concat(lessonCardBody(c)), 'lesson-card'));
+        body.append(card(lessonCardBody(c, i, stage.lessons.length), 'lesson-card'));
       });
       body.scrollTop = 0;
       focusClose();
@@ -1397,10 +1397,7 @@
       const nextBtn = button(nextLabel, () => ctx.app.next(), 'btn-primary btn-block');
 
       if (failed) section.append(tutorFailNote());
-      section.append(card([
-        el('p', { class: 'card-count', text: (view.index + 1) + ' / ' + view.total }),
-      ].concat(lessonCardBody(view.card)), 'lesson-card'));
-      section.append(nextBtn);
+      section.append(card(lessonCardBody(view.card, view.index, view.total, nextBtn), 'lesson-card'));
       nextBtn.focus({ preventScroll: true });
     }
 
@@ -1451,8 +1448,9 @@
         // 盤の名前は、盤（ひかりボード）の上の帯に出るので、ここには出さない
         mine.element,
       ], 'lesson-card tutor-card'));
-      section.append(nextBtn);
-      if (!(isLast && keep)) section.append(button('文の解説を読む', readText, 'btn-quiet'));
+      section.append(el('div', { class: 'board-actions' }, [
+        nextBtn, !(isLast && keep) ? button('文の解説を読む', readText, 'btn-quiet') : null,
+      ]));
       nextBtn.focus({ preventScroll: true });
     }
 
@@ -1519,7 +1517,7 @@
     function showFeedback(correct, feedback, value) {
       const f = feedbackPanel(ctx, correct, feedback, phase);
       RQ.uiStudy?.feedback(ctx, body, f, problem, correct, phase, value);
-      section.append(f.panel);
+      body.append(f.panel);
       f.panel.scrollIntoView({ block: 'nearest', behavior: root.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
       f.panel.focus({ preventScroll: true });
     }
@@ -1539,6 +1537,14 @@
       showFeedback(r.correct, r.feedback, value);
       return r;
     }, { config: ctx.config });
+    // 図と解答欄を分ける。図のイベントと入力状態は、端末を回転してもそのまま維持する。
+    const widget = body.querySelector('.problem-widget');
+    const figure = widget.querySelector(':scope > .figure-box');
+    if (figure) {
+      const controls = el('div', { class: 'answer-controls' });
+      controls.append(...Array.from(widget.children).filter(node => node !== figure));
+      widget.append(controls);
+    }
     return closeLessonDialog;
   }
 
