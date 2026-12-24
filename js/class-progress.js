@@ -1,4 +1,4 @@
-// 先生がクラスの今の状態を読む。履歴・保存場所は使わず、データベースには書かない。
+// 先生がクラスの今の状態を読む。履歴・保存場所は使わず、家庭学習の指定だけを先生権限でクラス別に保存する。
 (function (root) {
   'use strict';
 
@@ -11,7 +11,7 @@
     if (!isObject(value)) return [];
     return Object.keys(value).filter((id) => validClass(id) && isObject(value[id]) &&
       Number.isFinite(value[id].year) && value[id].year >= 2000 && typeof value[id].name === 'string')
-      .map((id) => ({ id, year: value[id].year, name: value[id].name }))
+      .map((id) => ({ id, year: value[id].year, name: value[id].name, homework: value[id].rikaHomework || null }))
       .sort((a, b) => b.year - a.year || compare(a.name, b.name) || compare(a.id, b.id));
   }
 
@@ -35,7 +35,7 @@
     let teacherCache = null;
     const loading = new Map();
 
-    async function request(path, auth) {
+    async function request(path, auth, payload) {
       let timer = null;
       try {
         if (link.savedUid() !== auth.uid) return { status: 'offline' };
@@ -44,7 +44,12 @@
           timer = setTimeout(() => { resolve({ status: 'offline' }); if (controller) controller.abort(); }, config.timeoutMs);
         });
         const response = (async () => {
-          const init = { method: 'GET', redirect: 'error' };
+          const init = { method: 'GET', redirect: 'error', cache: 'no-store' };
+          if (payload !== undefined) {
+            init.method = 'PUT';
+            init.body = JSON.stringify(payload);
+            init.headers = { 'Content-Type': 'application/json' };
+          }
           if (controller) init.signal = controller.signal;
           const res = await fetch(config.dbUrl.replace(/\/$/, '') + '/' + path + '.json?auth=' + encodeURIComponent(auth.token), init);
           if (res.status === 401 || res.status === 403) return { status: 'denied' };
@@ -152,7 +157,22 @@
         return loading.get(key);
       } catch (e) { return Promise.resolve({ status: 'offline' }); }
     }
-    return { isTeacher, listClasses, load };
+    // クラスの他の項目や授業中の指定単元には触れない。
+    async function publishHomework(id, range, expectedUid) {
+      try {
+        if (!validClass(id)) return { status: 'broken' };
+        const auth = await authorize();
+        if (auth.status !== 'ok' || auth.uid !== expectedUid) return { status: 'denied' };
+        const path = 'classes/' + id;
+        const existing = await request(path, auth);
+        if (existing.status !== 'ok') return existing;
+        if (!isObject(existing.value) || typeof existing.value.name !== 'string') return { status: 'missing' };
+        const payload = range ? { unitId: range.unitId, areaId: range.areaId || '', updatedAt: { '.sv': 'timestamp' } } : null;
+        return await request(path + '/rikaHomework', auth, payload);
+      } catch (_) { return { status: 'offline' }; }
+    }
+
+    return { isTeacher, listClasses, load, publishHomework };
   }
 
   const api = { sortClasses, memberRows, createClassProgress };
