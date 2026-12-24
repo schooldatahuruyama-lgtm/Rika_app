@@ -3510,3 +3510,31 @@ body:has(:is(#screen-map,#screen-record,#screen-units):not([hidden])) .page {pad
   #screen-lesson .board-actions .btn {width:auto;flex:auto;font-size:16px;min-height:46px}
   #screen-lesson .tutor-card {grid-column:1/-1;margin:0}
 }
+
+/* ホームの学習記録。あいさつの横から詳細へ移動できる。 */
+#screen-home .qh .intro {flex-wrap:wrap}
+.qh .intro h1 {flex:1;min-width:7em}
+.qh-stats {display:flex;align-items:center;gap:10px;margin-left:auto}
+.qh-stats .btn {min-height:48px;gap:8px;border:1px solid #d6e3ef;box-shadow:0 2px #dfe9f2;border-radius:16px;padding:6px 14px;font-size:16px;white-space:nowrap;background:white;color:#163957}
+.qh-stats .qh-level {background:#143b5f;color:white;border-color:#143b5f}
+.qh-stats strong {font-size:19px;color:#86f5da}
+.qh-stats small {font-size:13px;font-weight:500}
+.qh-stats .badge-medal + .badge-medal {margin-left:-12px}
+#screen-home .qh .intro .badge-img {width:100%;height:100%}
+.qh-stats .qh-awards::after {content:"";width:7px;height:7px;border:solid #52708c;border-width:2px 2px 0 0;transform:rotate(45deg)}
+@media(max-width:739px) {
+  .qh-stats small,.qh-stats .badge-medal:not(:first-child) {display:none}
+  .qh-stats {gap:6px}
+  .qh-stats .btn {padding:5px 10px;gap:5px;min-height:44px;font-size:14px}
+  .qh-stats strong {font-size:16px}
+}
+@media(max-width:540px) {
+  .qh .intro h1 {min-width:0}
+  .qh-stats .btn {padding:5px 7px;font-size:13px;border-radius:12px}
+  .qh-stats .badge-medal {--badge-size:26px!important}
+  .qh-stats .qh-awards::after {display:none}
+}
+@media(max-width:370px) {
+  .qh-stats .badge-medal {display:none}
+}
+@media(max-width:540px) { #screen-home .qh .intro h1 {text-wrap:balance;font-size:15px;line-height:1.4} }
