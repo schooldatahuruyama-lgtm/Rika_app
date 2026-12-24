@@ -205,23 +205,160 @@
     return RQ.badges.count(rec) + ' / ' + RQ.badges.DEFS.length + ' 個';
   }
 
-  // 記録画面のバッジの一覧（DEFS の順に全部）
-  function badgeListCard(rec) {
-    const list = el('ul', { class: 'badge-grid' });
-    RQ.badges.DEFS.forEach((d) => {
-      const e = RQ.badges.entry(rec, d.id);
-      const date = e ? badgeDate(e.at) : null;
-      list.append(el('li', { class: 'badge-item' + (e ? '' : ' is-locked') }, [
-        badgeMedal(d, !!e),
-        el('div', { class: 'badge-text' }, [
-          el('span', { class: 'badge-title', text: d.title }),
-          e
-            ? el('span', { class: 'badge-sub badge-date', 'data-no-ruby': true, text: date ? date : '取った' })
-            : el('span', { class: 'badge-sub', text: d.description }),
+  // 図鑑は表示順が変わっても、お気に入りと目標をバッジIDで引き継ぐ。
+  function badgeAlbum(ctx, rec) {
+    const B = RQ.badges;
+    const profile = currentProfile(ctx.store);
+    const stats = B.stats(rec, ctx.reg, ctx.config);
+    const recent = earnedBadges(rec);
+    const latest = recent[0]?.def.id;
+    const got = id => !!B.entry(rec, id);
+    const units = B.DEFS.filter(d => d.id.startsWith('explore-')).map(d => d.id);
+    const chapters = [
+      ['冒険', ['first-clear','clear-5','perfect','stars-10','stars-30','unit-master','unit-master-3','clear-20','answers-100','stars-100']],
+      ['学び方', ['reader-1','reader-5','reader-15','answers-10','answers-50','retry','retry-5','learnback-3','review-3','mastered-5']],
+      ['単元 ①', units.slice(0, 10)],
+      ['単元 ②', units.slice(10)],
+      ['成長と記録', ['streak-3','streak-7','streak-30','mastered-20','level-5','level-10','live-debut','live-top5','live-top3','live-first']],
+    ];
+    const progress = new Map();
+    function track(value, suffix, thresholds) {
+      Object.entries(thresholds).forEach(([id, limit]) => {
+        progress.set(id, { value: Math.min(value, limit), limit, suffix });
+      });
+    }
+    track(stats.clearedStages, 'ステージ', {'first-clear':1,'clear-5':5,'clear-20':20});
+    track(stats.clearedUnits, '単元', {'unit-master':1,'unit-master-3':3});
+    track(stats.totalStars, '個', {'stars-10':10,'stars-30':30,'stars-100':100});
+    track(stats.answers, '問', {'answers-10':10,'answers-50':50,'answers-100':100});
+    track(stats.lessonsRead, 'ステージ', {'reader-1':1,'reader-5':5,'reader-15':15});
+    track(stats.retryCorrect, '回', {retry:1,'retry-5':5});
+    track(stats.learnback, '回', {'learnback-3':3});
+    track(stats.reviewedConcepts, 'つ', {'review-3':3});
+    track(stats.masteredConcepts, 'つ', {'mastered-5':5,'mastered-20':20});
+    track(stats.level, 'レベル', {'level-5':5,'level-10':10});
+    track(streakNow(rec, RQ.xp.localDate(ctx.now())).count, '日', {'streak-3':3,'streak-7':7,'streak-30':30});
+    const remaining = B.DEFS.filter(d => !got(d.id));
+    const ratio = id => {
+      const p = progress.get(id);
+      return p ? p.value / p.limit : 0;
+    };
+    const next = remaining.filter(d => !d.test(stats)).sort((a,b) => ratio(b.id) - ratio(a.id))[0] || remaining[0];
+    let goal = remaining.find(d => d.id === profile.badgeGoal)?.id || (recent.length ? next?.id : 'first-clear');
+    let fav = B.def(profile.badgeFavorite) && got(profile.badgeFavorite) ? profile.badgeFavorite : latest;
+    let page = Math.max(0, chapters.findIndex(([,ids]) => ids.includes(goal || latest)));
+    const album = el('div', { class: 'ba' });
+    const hero = el('div', { class: 'ba-hero' });
+    const tabs = el('nav', { class: 'tabs', 'aria-label': 'バッジの種類' });
+    const grid = el('div', { class: 'grid' });
+    const dialog = el('dialog', { 'aria-label': 'バッジの詳細' });
+    const medal = id => badgeMedal(B.def(id), got(id), 145);
+    const make = (cls, children, action) => el('button', { class: cls, type: 'button', onclick: action }, children);
+    const paths = {flask:'M8 3h8M10 3v7L3 20q0 2 2 2h14q2 0 2-2l-7-10V3M7 15h10',check:'M21 12a9 9 0 1 1-5-8M8 11l4 4L22 4',lock:'M7 11V7a5 5 0 0 1 10 0v4M5 11h14v10H5ZM12 15v2',arrow:'M4 12h16M14 6l6 6-6 6',shield:'M12 2l9 4v6q-1 7-9 10-8-3-9-10V6ZM8 11l3 3 5-5',target:'M21 12a9 9 0 1 1-9-9M17 12a5 5 0 1 1-5-5M12 12l9-9M17 3v4h4'};
+    function icon(k) {
+      const svg = svgEl('svg', { class: 'ico', viewBox: '0 0 24 24', 'aria-hidden': 'true' });
+      svg.append(svgEl('path', { d: paths[k], fill: 'none', stroke: 'currentColor', 'stroke-width': 2,
+        'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+      return svg;
+    }
+    function hint(id) {
+      if (B.def(id).test(stats)) return '次の学習で獲得';
+      const p = progress.get(id);
+      if (p) return (id.startsWith('stars-') ? '星を' : '') + 'あと ' + (p.limit - p.value) + ' ' + p.suffix;
+      if (units.includes(id)) return '1ステージで獲得';
+      if (id.startsWith('live-')) return 'ライブで挑戦';
+      return '星3つでクリア';
+    }
+    function bar(n, max) {
+      const fill = el('i');
+      fill.style.width = 100 * n / max + '%';
+      return el('div', { class: 'bar', 'aria-hidden': 'true' }, fill);
+    }
+    function drawHero() {
+      const count = recent.length;
+      const total = B.DEFS.length;
+      const left = Math.min(10 - count % 10, total - count);
+      const display = fav || goal;
+      const target = goal || latest;
+      const space = svgBox('<svg class="space" viewBox="0 0 360 210" fill="none" aria-hidden="true"><g transform="translate(221 94) rotate(-22)" stroke="#97edff" stroke-width="1"><ellipse rx="141" ry="47" opacity=".46"/><ellipse rx="125" ry="45" transform="rotate(74)" opacity=".25" stroke-dasharray="4 6"/><circle cx="-136" cy="13" r="4" fill="#76edec"/><circle cx="120" cy="-25" r="6" fill="#fab956"/></g><g fill="#ffd878"><path id="spark" d="M0-11 Q1-1 9 0 Q1 1 0 11Q-1 1-9 0Q-1-1 0-11" transform="translate(148 42)"/><use href="#spark" x="145" y="76"/><use href="#spark" x="-83" y="102"/></g><path d="M78 22l-29 23 30 27 27-7" stroke="#7bcaff" opacity=".4"/><g fill="#9eeafc"><circle cx="78" cy="22" r="3"/><circle cx="49" cy="45" r="2"/><circle cx="79" cy="72" r="3"/><circle cx="106" cy="65" r="2"/><circle cx="310" cy="23" r="2"/><circle cx="112" cy="166" r="3"/><circle cx="256" cy="177" r="2"/><circle cx="30" cy="110" r="2"/></g></svg>').firstElementChild;
+      hero.replaceChildren(el('section', { class: 'sky' }, [
+        space,
+        el('div', { class: 'summary' }, [
+          el('div', { class: 'label' }, [icon('shield'), '集めたバッジ']),
+          el('div', { class: 'score' }, [el('strong', { text: count }), ' / ' + total, el('small', { text: '個' })]),
+          bar(count, total),
+          el('p', null, left ? [(count + left) + '個まで ', el('em', { text: 'あと ' + left + ' 個！' })] : '全' + total + '個コンプリート！'),
         ]),
+        make('display', [medal(display), el('span', { text: !fav ? '最初の目標' : fav === profile.badgeFavorite ? '★ お気に入り' : '最近のバッジ' })], () => detail(display)),
+      ]), el('section', { class: 'goal' }, [
+        el('div', { class: 'label' }, [icon(goal ? 'target' : 'shield'), goal ? '次の目標' : 'コンプリート！']),
+        el('div', { class: 'lead' }, [medal(target), el('div', null, [
+          el('h2', { text: B.def(target).title }), el('p', null, el('b', { text: goal ? hint(goal) : '最後のバッジを獲得！' })),
+        ])]),
+        make('cta', [goal ? '条件を見る' : '獲得を見る', icon('arrow')], () => detail(target)),
       ]));
-    });
-    return card([cardTitle('バッジ'), el('p', { class: 'badge-count', text: badgeCountText(rec) }), list], 'badge-card');
+    }
+    function drawPage() {
+      Array.from(tabs.children).forEach((btn,i) => btn.setAttribute('aria-pressed', String(page === i)));
+      grid.replaceChildren(...chapters[page][1].map(id => {
+        const earned = got(id);
+        const target = id === goal;
+        const tile = make('tile ' + (earned ? 'got' : target ? 'near' : 'dim'), [
+          id === fav && profile.badgeFavorite === id ? el('span', { class: 'fav', 'aria-label': 'お気に入り', text: '★' })
+            : id === latest ? el('span', { class: 'new', text: 'NEW' }) : null,
+          el('span', { class: 'flag' }, icon(earned ? 'check' : target ? 'target' : 'lock')),
+          medal(id), el('strong', { text: B.def(id).title }),
+          el('small', { text: earned ? '獲得済み' : (target ? '目標・' : '') + hint(id) }),
+        ], () => detail(id));
+        tile.dataset.badge = id;
+        return tile;
+      }));
+    }
+    function detail(id) {
+      const d = B.def(id);
+      const earned = got(id);
+      const selected = earned ? profile.badgeFavorite === id : profile.badgeGoal === id;
+      const date = earned && badgeDate(B.entry(rec, id).at);
+      const p = progress.get(id);
+      const close = () => dialog.close();
+      function choose() {
+        if (selected) return close();
+        const key = earned ? 'badgeFavorite' : 'badgeGoal';
+        const previous = profile[key];
+        profile[key] = id;
+        if (!ctx.save()) {
+          if (previous === undefined) delete profile[key]; else profile[key] = previous;
+          dialog.querySelector('[role=alert]').textContent = '保存できませんでした。空き容量を確認してください。';
+          return;
+        }
+        close();
+        if (earned) fav = id; else goal = id;
+        drawHero();
+        drawPage();
+        const tile = Array.from(grid.children).find(b => b.dataset.badge === id);
+        (tile || hero.querySelector('.cta')).focus({ preventScroll: true });
+        ctx.message(d.title + (earned ? 'を飾りました！' : 'を目標にしました！'), 'ok');
+      }
+      dialog.replaceChildren(el('div', { class: 'head' }, [
+        'No. ' + pad2(B.DEFS.indexOf(d) + 1) + '　' + (earned ? '獲得済み' : '未獲得'),
+        button('×', close, '', { 'aria-label': '閉じる' }),
+      ]), el('div', { class: 'detail' }, [
+        medal(id), el('h2', { text: d.title }), el('p', { text: d.description }),
+        !earned && p ? bar(p.value, p.limit) : null,
+        el('small', { text: earned ? (date ? '獲得日　' + date : '獲得済み') :
+          (p ? p.value + ' / ' + p.limit + ' ' + p.suffix + '　' : '') + hint(id) }),
+        el('div', { role: 'alert' }),
+        make('cta', selected ? '図鑑にもどる' : earned ? '★ お気に入りに飾る' : '次の目標にする', choose),
+      ]));
+      dialog.showModal();
+    }
+    chapters.forEach(([name, ids], i) => tabs.append(make('', [name,
+      el('b', { text: ids.filter(got).length + '/' + ids.length }),
+    ], () => { page = i; drawPage(); })));
+    album.append(hero, tabs, grid, dialog);
+    drawHero();
+    drawPage();
+    return album;
   }
 
   function areasInOrder(unit) {
@@ -1811,10 +1948,12 @@
     const panel = el('div', { class: 'rq-detail' });
     function show(i) {
       body.classList.toggle('rq-overview', i === 0);
-      if (i === 2 || i === 3) {
-        const content = i === 2 ? badgeListCard(rec) : historyCard(ctx, rec, now);
+      section.querySelector('.screen-title').textContent = i === 2 ? 'バッジ図鑑' : '学習記録';
+      if (i === 2) return body.replaceChildren(badgeAlbum(ctx, rec));
+      if (i === 3) {
+        const content = historyCard(ctx, rec, now);
         body.replaceChildren(content);
-        pageRecord(content, i === 2 ? '.badge-item' : '.history-row', i === 2 ? 6 : 5);
+        pageRecord(content, '.history-row', 5);
         return;
       }
       const detail = () => {
@@ -1832,7 +1971,7 @@
     section.append(switcher('記録の種類', ['進み具合', '理解度', 'バッジ', '履歴'], params?.tab === 'badges' ? 2 : 0, show), body);
   }
 
-  // 最近の履歴とバッジを少しずつ表示し、ページを変えても現在位置を見失わないようにする。
+  // 最近の履歴を少しずつ表示し、ページを変えても現在位置を見失わないようにする。
   function pageRecord(content, selector, size) {
     const rows = Array.from(content.querySelectorAll(selector));
     const pages = Math.ceil(rows.length / size);
